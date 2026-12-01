@@ -28,10 +28,10 @@ with its matching ZIP. See the [installation guide](install.md#build-a-distribut
 for the build and smoke commands.
 
 1. Commit the staged plugin tree under `packages/telegram-local-mcp/` on a
-   dedicated release branch in the plugin repository. Keep the source branch
-   small by omitting native executables from `main`.
+   separate Git commit. Tag the package commit as `codex-package-vMAJOR.MINOR.PATCH`
+   and push the tag. This keeps native executables out of `main`.
 2. Tag the source commit as `vMAJOR.MINOR.PATCH`. Publish a GitHub Release for
    that tag with the source ZIP, platform ZIPs and their SHA-256 files.
 3. Update the `sha` for `telegram-local-mcp` in the
-   [marketplace](https://github.com/HonkyMan/codex-plugin-marketplace) to the
+   [marketplace](https://github.com/HonkyMan/glimake-marketplace) to the
    full package commit SHA and verify an installation from that catalog.

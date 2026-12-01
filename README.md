@@ -10,10 +10,10 @@
 В Codex откройте **Plugins → Add marketplace** и добавьте публичный Git-адрес:
 
 ```text
-https://github.com/HonkyMan/codex-plugin-marketplace.git
+https://github.com/HonkyMan/glimake-marketplace.git
 ```
 
-Выберите **Codex Plugin Marketplace → Local Telegram Connector → Install**.
+Выберите **Glimake Marketplace → Local Telegram Connector → Install**.
 Плагин включает локальный MCP для macOS и Linux на ARM64 и x64.
 ZIP для каждой платформы доступен в [релизе 0.3.2](https://github.com/HonkyMan/telegram-local-mcp/releases/tag/v0.3.2).
 Дополнительные варианты установки описаны в [руководстве](docs/install.md).

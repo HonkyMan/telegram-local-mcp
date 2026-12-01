@@ -6,15 +6,15 @@ connect several accounts and choose the active profile.
 
 ## Install from the public marketplace in Codex
 
-1. Open **Plugins → Add marketplace** and paste `https://github.com/HonkyMan/codex-plugin-marketplace.git`.
-2. Open **Codex Plugin Marketplace** and install **Local Telegram Connector**. If the catalog is already connected, refresh it with `codex plugin marketplace upgrade codex-plugin-marketplace`.
+1. Open **Plugins → Add marketplace** and paste `https://github.com/HonkyMan/glimake-marketplace.git`.
+2. Open **Glimake Marketplace** and install **Local Telegram Connector**. If the catalog is already connected, refresh it with `codex plugin marketplace upgrade glimake-marketplace`.
 3. Run the setup action on the plugin card or ask to **set up Telegram Local** in a new local Codex chat. The browser wizard prompts for your Telegram API ID and hash from [my.telegram.org](https://my.telegram.org/apps), then guides you through QR or phone sign-in.
 
 The equivalent commands are:
 
 ```sh
-codex plugin marketplace add https://github.com/HonkyMan/codex-plugin-marketplace.git
-codex plugin add telegram-local-mcp@codex-plugin-marketplace
+codex plugin marketplace add https://github.com/HonkyMan/glimake-marketplace.git
+codex plugin add telegram-local-mcp@glimake-marketplace
 ```
 
 The native install bundles the local runtime for macOS and Linux, including

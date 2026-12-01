@@ -11,7 +11,7 @@ case "$(uname -s):$(uname -m)" in
 esac
 runtime="$root/runtime/$target/telegram-local"
 if [ ! -x "$runtime" ]; then
-  printf 'Telegram Local has no executable for %s in this package. Use the public Codex marketplace or the ZIP for your platform.\n' "$target" >&2
+  printf 'Telegram Local has no executable for %s in this package. Use Glimake Marketplace or the ZIP for your platform.\n' "$target" >&2
   exit 1
 fi
 exec "$runtime" "$@"
