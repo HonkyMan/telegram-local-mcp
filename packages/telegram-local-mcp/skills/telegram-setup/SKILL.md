@@ -17,7 +17,7 @@ not isolated by this plugin. Refer to README/SECURITY for Telegram terms constra
 
 ## Local initialization
 
-1. If the plugin isn't installed, point to the [public Codex marketplace](https://github.com/HonkyMan/codex-plugin-marketplace).
+1. If the plugin isn't installed, point to the [Glimake Marketplace](https://github.com/HonkyMan/glimake-marketplace).
    The packaged plugin includes its own MCP runtime.
 2. For first setup, when the user asks to initialize and `initialized` is false,
    call `telegram_open_setup` with `action: "setup"`. For an explicit request to
