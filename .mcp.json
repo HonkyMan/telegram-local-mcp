@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "telegram-local": {
+      "command": "./scripts/run.sh",
+      "cwd": ".",
+      "startup_timeout_sec": 30,
+      "tool_timeout_sec": 120
+    }
+  }
+}

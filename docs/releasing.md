@@ -1,0 +1,37 @@
+# Releasing Telegram Local MCP
+
+Build from the source commit to be tagged. Keep the version in `pyproject.toml`,
+`uv.lock`, the Codex manifest and `src/telegram_local_mcp/__init__.py` in sync.
+Run the tests and create the source ZIP using `scripts/package_release.py`.
+
+On each supported OS and architecture, build the executable with
+`sh scripts/build_codex_runtime.sh OUTPUT_DIRECTORY`. Use the same uv bundle
+environment to collect the accompanying dependency notices:
+
+```sh
+uv run --locked --no-dev --group bundle --managed-python --python 3.12 \
+  python scripts/collect_runtime_notices.py OUTPUT_DIRECTORY/THIRD_PARTY_NOTICES.txt
+```
+
+Use the same interpreter as the runtime builder. For Linux, build on a system
+whose glibc is at least as old as the oldest Linux distribution you support.
+The release targets are `linux-arm64`, `linux-x64`, `macos-arm64`, and `macos-x64`.
+Use machine-neutral paths for Python and native dependency builds. Before
+publishing, inspect the embedded bundle and dependency metadata for local
+paths and private URLs. This includes Python's build configuration and any
+OpenSSL or Rust code compiled from source.
+
+Run `scripts/package_codex.py` with one `--runtime TARGET=EXECUTABLE` per
+platform and `--stage PATH` to produce the platform ZIPs, checksums and the
+aggregate marketplace package. Run `scripts/smoke_codex.py` on each platform
+with its matching ZIP. See the [installation guide](install.md#build-a-distributable-archive)
+for the build and smoke commands.
+
+1. Commit the staged plugin tree under `packages/telegram-local-mcp/` on a
+   dedicated release branch in the plugin repository. Keep the source branch
+   small by omitting native executables from `main`.
+2. Tag the source commit as `vMAJOR.MINOR.PATCH`. Publish a GitHub Release for
+   that tag with the source ZIP, platform ZIPs and their SHA-256 files.
+3. Update the `sha` for `telegram-local-mcp` in the
+   [marketplace](https://github.com/HonkyMan/codex-plugin-marketplace) to the
+   full package commit SHA and verify an installation from that catalog.

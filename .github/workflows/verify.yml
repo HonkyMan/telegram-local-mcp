@@ -1,0 +1,38 @@
+name: Verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: "0.13.8"
+          enable-cache: false
+      - name: Run tests and lint
+        run: |
+          uv run --locked --python 3.12 pytest -q
+          uv run --locked --python 3.12 ruff check src tests scripts
+          for script in scripts/*.sh; do sh -n "$script"; done
+      - name: Install an extracted source release
+        run: |
+          uv run --locked --python 3.12 python scripts/package_release.py
+          (cd dist && sha256sum -c telegram-local-mcp-*.zip.sha256)
+          smoke_dir=$(mktemp -d)
+          unzip -q dist/telegram-local-mcp-*.zip -d "$smoke_dir"
+          source_release=$(find "$smoke_dir" -mindepth 1 -maxdepth 1 -type d)
+          install_dir="$smoke_dir/install with spaces"
+          sh "$source_release/scripts/install.sh" --prefix "$install_dir" --no-register
+          sh "$source_release/scripts/install.sh" --prefix "$install_dir" --no-register
+          "$install_dir/bin/telegram-local" --help

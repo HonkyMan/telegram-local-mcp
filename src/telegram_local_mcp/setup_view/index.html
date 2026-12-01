@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Local Telegram Connector</title>
+  <link rel="stylesheet" href="/setup.css">
+  <script src="/setup.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span>Local Telegram Connector</div>
+    <span class="local-status">На этом устройстве</span>
+  </header>
+  <main class="workspace">
+    <aside class="guide">
+      <div class="guide-content">
+        <h2>Профили<br> Telegram</h2>
+        <p>Подключите личный и рабочий аккаунты. Для работы в Codex выберите один активный профиль.</p>
+      </div>
+      <div class="privacy">
+        <span class="lock" aria-hidden="true"></span>
+        <p>Ключи и сессии хранятся в системном хранилище этого устройства.</p>
+      </div>
+    </aside>
+    <section class="wizard" aria-label="Управление профилями">
+      <div class="wizard-body" id="step" aria-busy="true">
+        <p class="section-label">Настройка</p>
+        <h1>Открываем мастер</h1>
+        <p class="description">Подключаемся к локальному приложению.</p>
+        <noscript>Для работы мастера нужен JavaScript.</noscript>
+      </div>
+      <p id="feedback" class="feedback" role="alert" hidden></p>
+      <footer class="actions">
+        <button type="button" class="text-button back-button" id="back" hidden>Назад</button>
+        <button type="button" class="text-button" id="cancel" hidden>Отменить</button>
+      </footer>
+    </section>
+  </main>
+</body>
+</html>

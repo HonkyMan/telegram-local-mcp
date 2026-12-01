@@ -1,0 +1,38 @@
+{
+  "name": "telegram-local-mcp",
+  "version": "0.3.2",
+  "description": "Use your selected Telegram profile through a private local MCP server.",
+  "author": {
+    "name": "Telegram Local MCP contributors"
+  },
+  "license": "MIT",
+  "keywords": [
+    "telegram",
+    "mcp",
+    "local",
+    "privacy"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "requires_local_executor": true,
+  "interface": {
+    "displayName": "Local Telegram Connector",
+    "shortDescription": "Your Telegram profiles, on your computer",
+    "longDescription": "Connect and switch Telegram profiles in a local setup page. Read and search conversations in the active profile. Credentials and sessions stay in your OS credential store. Replies require approval in your own terminal.",
+    "developerName": "Telegram Local MCP contributors",
+    "category": "Productivity",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Set up my Telegram account locally.",
+      "Find a conversation in my Telegram.",
+      "Check the Telegram connection."
+    ],
+    "brandColor": "#229ED9",
+    "logo": "./assets/telegram-local.png",
+    "logoDark": "./assets/telegram-local.png",
+    "composerIcon": "./assets/telegram-local.png"
+  }
+}
