@@ -25,7 +25,7 @@ done
 
 case "$(uname -s)" in
   Darwin|Linux) ;;
-  *) printf '%s\n' 'Supported installation environments: macOS, Linux, or WSL. Native Windows is unsupported.' >&2; exit 1 ;;
+  *) printf '%s\n' 'This source installer requires macOS, Linux, or WSL. For Windows use the native Codex package.' >&2; exit 1 ;;
 esac
 command -v uv >/dev/null 2>&1 || {
   printf '%s\n' 'Install uv first: https://docs.astral.sh/uv/getting-started/installation/' >&2

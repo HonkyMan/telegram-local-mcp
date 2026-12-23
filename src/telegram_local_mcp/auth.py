@@ -48,8 +48,33 @@ class AuthError(RuntimeError):
         super().__init__(code)
 
 
+def _windows_console_mode(stream) -> int | None:
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    # Inspect the actual streams, never a separately opened CONIN$/CONOUT$.
+    get_mode = ctypes.WinDLL("kernel32", use_last_error=True).GetConsoleMode
+    get_mode.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    get_mode.restype = wintypes.BOOL
+    mode = wintypes.DWORD()
+    try:
+        if get_mode(msvcrt.get_osfhandle(stream.fileno()), ctypes.byref(mode)):
+            return mode.value
+    except (AttributeError, OSError, ValueError):
+        pass
+    return None
+
+
+def _qr_ansi_available() -> bool:
+    # Without ENABLE_VIRTUAL_TERMINAL_PROCESSING, raw ANSI escapes damage the QR.
+    return sys.platform != "win32" or bool((_windows_console_mode(sys.stdout) or 0) & 0x04)
+
+
 def _has_controlling_tty() -> bool:
-    """Require a foreground controlling terminal, beyond spoofable stream flags."""
+    """Check actual console handles or a foreground POSIX controlling terminal."""
+    if sys.platform == "win32":
+        return all(_windows_console_mode(s) is not None for s in (sys.stdin, sys.stdout))
     fd = None
     try:
         fd = os.open("/dev/tty", os.O_RDONLY | getattr(os, "O_NOCTTY", 0))
@@ -164,7 +189,7 @@ def _display_qr(url: str) -> None:
     qr.make(fit=True)
     print("On your phone: Telegram > Settings > Devices > Link Desktop Device.")
     print("Scan the newest QR below. Keep this terminal private; do not share the QR.")
-    qr.print_ascii(out=sys.stdout, tty=True)
+    qr.print_ascii(out=sys.stdout, tty=_qr_ansi_available(), invert=True)
     sys.stdout.flush()
 
 

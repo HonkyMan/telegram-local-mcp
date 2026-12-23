@@ -17,18 +17,61 @@ codex plugin marketplace add https://github.com/HonkyMan/glimake-marketplace.git
 codex plugin add telegram-local-mcp@glimake-marketplace
 ```
 
-The native install bundles the local runtime for macOS and Linux, including
-ARM64 and x64. It launches from the plugin installation with no Python or uv
-setup. Linux still needs an unlocked Secret Service and session D-Bus for login.
+The same Glimake entry serves Windows 11, macOS and Linux on ARM64 and x64.
+Windows support starts with **0.4.0**. If the plugin is already installed
+from this marketplace, restart Codex, open a new chat and check the version
+with `telegram_status`. If a download failed, refresh the marketplace and
+repeat `codex plugin add telegram-local-mcp@glimake-marketplace`.
+The local executable includes Python and dependencies. Linux still needs
+an unlocked Secret Service and session D-Bus for login.
 Use a local Codex session and choose one enabled Telegram installation if you are
 migrating from another distribution. Both installations use the same local
 profile store. The `local_cli` field in
 `telegram_status` points to the native binary of the active installation. Use that
 path in your own terminal for operations such as `approve <draft_id>`.
 
+### Windows 11
+
+Run Codex locally as your regular Windows user. No WSL, Bash, Python, uv
+or separate setup script is required by the bundled MCP. The shared package
+uses a small x64 launcher. On Windows on Arm that launcher runs under x64
+emulation and starts the native ARM64 server. The standalone ARM64 ZIP
+launches that server directly. The Windows executables in 0.4.0 are unsigned.
+
+Use the local browser wizard for setup. If the browser cannot open, run
+the following in your own PowerShell window. Replace the sample path with
+`local_cli` from `telegram_status`, including the final `telegram-local.exe`.
+Write any apostrophe in the path twice inside single quotes.
+
+```powershell
+$telegram = 'C:\My Plugins\runtime\windows-x64\telegram-local.exe'
+& $telegram status
+& $telegram login --qr
+& $telegram profiles
+```
+
+For approval, review the recipient and exact text in your own terminal
+using `& $telegram approve 'DRAFT_ID'` with the actual draft ID. Only the
+user may enter the confirmation. Redirected input or output is rejected
+for login and approval. Use `& $telegram maintenance` for local maintenance.
+Get the current path again after updating the plugin.
+
+Windows Credential Manager must be available to the signed-in user. Services
+and noninteractive sessions may lack a credential set. Keep state in the
+default private folder `%LOCALAPPDATA%\telegram-local-mcp` on a local disk.
+Network paths, links, redirected directories and shared state can fail the
+access checks. Do not copy the registry or credentials between OS accounts,
+weaken the ACL or switch to a plaintext keyring. If Windows policy blocks
+the executable, ask the administrator to verify the build and publisher.
+
 ### Install from a downloaded ZIP or chat
 
-Download the matching platform ZIP and SHA-256 file from the [native Codex release](https://github.com/HonkyMan/telegram-local-mcp/releases/tag/v0.3.2).
+Use the matching platform ZIP and its SHA-256 file from the same
+[release](https://github.com/HonkyMan/telegram-local-mcp/releases) or build.
+For Windows select `windows-x64` or `windows-arm64` according to the system
+type in Windows Settings → System → About. Compare the output of
+`Get-FileHash -Algorithm SHA256 .\telegram-local-mcp-codex-0.4.0-windows-arm64.zip`
+with the matching `.zip.sha256` file, substituting the actual file name.
 Where the workspace permits archive uploads with custom MCP, select the ZIP in
 **Plugins → Upload plugin archive**. A personal archive upload creates a
 separate plugin record. Add the Git marketplace to subscribe to catalog updates.
@@ -47,7 +90,7 @@ session. A managed workspace may require both
 
 - macOS or Linux, a POSIX shell, and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 - A Codex CLI that supports `codex plugin add`; installation was checked against
-  Codex CLI **0.169.0**. Update an older CLI if that command is unavailable.
+  Codex CLI **0.179.0**. Update an older CLI if that command is unavailable.
 - Internet access during installation to obtain Python 3.12 and the exact
   dependencies in `uv.lock`. Telegram access requires a network connection.
 - An unlocked macOS Keychain or a Linux desktop with a running Secret Service
@@ -67,9 +110,9 @@ extract it, and run the included installer.
 
 ```sh
 # macOS. On Linux, use sha256sum -c with the same checksum file.
-shasum -a 256 -c telegram-local-mcp-0.3.2.zip.sha256
-unzip telegram-local-mcp-0.3.2.zip
-cd telegram-local-mcp-0.3.2
+shasum -a 256 -c telegram-local-mcp-0.4.0.zip.sha256
+unzip telegram-local-mcp-0.4.0.zip
+cd telegram-local-mcp-0.4.0
 sh scripts/install.sh
 ```
 
@@ -169,6 +212,13 @@ run the installer on each computer.
 
 ## Update or uninstall
 
+For Glimake, refresh the marketplace and reinstall the same plugin ID.
+To uninstall only this plugin, run
+`codex plugin remove telegram-local-mcp@glimake-marketplace`. Use the
+account commands separately to revoke sessions before uninstalling.
+
+### Source installation on macOS or Linux
+
 Extract the next release and run its installer with the same prefix. The
 content-addressed release directory is selected through the catalog and a
 `current` symlink; old release directories are retained. Codex's `plugin add`
@@ -188,16 +238,17 @@ management commands to inspect or remove it intentionally.
 
 ## Build a distributable archive
 
-For native builds, run `sh scripts/build_codex_runtime.sh <output-directory>` on
-each target. The builder uses the locked `bundle` dependency group. On Intel
+On Windows follow the [native build instructions](releasing.md#windows-builds).
+On each Unix target run `sh scripts/build_codex_runtime.sh <output-directory>`.
+The builder uses the locked `bundle` dependency group. On Intel
 macOS, build `cryptography` with a compatible x64 OpenSSL if the locked version
 has no wheel, and set `OPENSSL_DIR` and `OPENSSL_STATIC=1` for that build.
 `TELEGRAM_BUILD_PYTHON` selects a specific interpreter. For signing on macOS,
 the build accepts a configured `TELEGRAM_CODE_SIGN_IDENTITY`.
 
 Use `python3.12 scripts/package_codex.py --runtime TARGET=EXECUTABLE` with a
-`--runtime` flag for each target. `--stage PATH` also exports the aggregated
-plugin tree for the marketplace release. Run `python3.12 scripts/smoke_codex.py
+`--runtime` flag for each target. For a shared package include both Windows
+runtimes and `--windows-launcher PATH` with `--stage PATH`. Run `python3.12 scripts/smoke_codex.py
 ZIP` on each matching platform before publishing. The smoke starts the actual
 bundled MCP with a fresh local state directory and a test credential backend.
 Pass `--codex /path/to/codex` to also install the extracted payload through a

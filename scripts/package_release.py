@@ -266,13 +266,13 @@ def release_files(source: Path) -> list[Path]:
 def release_metadata(source: Path) -> tuple[str, str, list[Path]]:
     source = source.resolve(strict=True)
     files = release_files(source)
-    manifest = json.loads((source / ".codex-plugin/plugin.json").read_text())
+    manifest = json.loads((source / ".codex-plugin/plugin.json").read_text(encoding="utf-8"))
     version = manifest.get("version", "")
     if manifest.get("name") != "telegram-local-mcp" or not re.fullmatch(
         r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?", version
     ):
         raise ValueError("Invalid telegram-local-mcp plugin identity or version")
-    project = tomllib.loads((source / "pyproject.toml").read_text())["project"]
+    project = tomllib.loads((source / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     if project["name"] != "telegram-local-mcp" or project["version"] != version:
         raise ValueError("Python project and plugin manifest identities must match")
     digest = hashlib.sha256()
@@ -314,13 +314,14 @@ def write_archive(archive: Path, files: list[tuple[str, Path]]) -> tuple[Path, P
             entry = zipfile.ZipInfo(name)
             entry.date_time = (2020, 1, 1, 0, 0, 0)
             entry.create_system = 3
-            mode = 0o755 if path.stat().st_mode & 0o111 else 0o644
+            mode = 0o755 if path.stat().st_mode & 0o111 or name.endswith(".exe") else 0o644
             entry.external_attr = (stat.S_IFREG | mode) << 16
             entry.compress_type = zipfile.ZIP_DEFLATED
             bundle.writestr(entry, path.read_bytes())
     archive.write_bytes(buffer.getvalue())
     checksum = archive.with_suffix(".zip.sha256")
-    checksum.write_text(f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n")
+    checksum.write_text(f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n",
+                        encoding="utf-8", newline="\n")
     return archive, checksum
 
 

@@ -99,6 +99,7 @@ class PackagingTests(unittest.TestCase):
             timeout=30,
         )
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX installer or symlink permissions")
     def test_shared_installation_never_executes_existing_venv(self) -> None:
         env = self.offline_installer()
         prefix = Path(self.temporary.name) / "installed"
@@ -115,6 +116,7 @@ class PackagingTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(prefix.stat().st_mode & 0o777, 0o777)
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX installer or symlink permissions")
     def test_installer_rejects_shared_ancestor(self) -> None:
         env = self.offline_installer()
         parent = Path(self.temporary.name) / "shared"
@@ -124,6 +126,7 @@ class PackagingTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, "world-writable parent accepted")
         self.assertFalse((parent / "installed").exists())
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX installer or symlink permissions")
     def test_installer_rejects_symlinked_prefix_component(self) -> None:
         env = self.offline_installer()
         real = Path(self.temporary.name) / "real-parent"
@@ -134,6 +137,7 @@ class PackagingTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, "symlink parent accepted")
         self.assertFalse((real / "installed").exists())
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX installer or symlink permissions")
     def test_installer_rejects_writable_existing_runtime(self) -> None:
         env = self.offline_installer()
         prefix = Path(self.temporary.name) / "installed"
@@ -147,6 +151,7 @@ class PackagingTests(unittest.TestCase):
         self.assertFalse(marker.exists(), "writable runtime entrypoint executed")
         self.assertNotEqual(result.returncode, 0)
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX installer or symlink permissions")
     def test_installer_rejects_symlinked_bin_before_overwriting_target(self) -> None:
         env = self.offline_installer()
         prefix = Path(self.temporary.name) / "installed"
@@ -160,6 +165,7 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(target.read_text(), "do not overwrite")
         self.assertNotEqual(result.returncode, 0)
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX installer or symlink permissions")
     def test_installer_secures_uv_lock_created_during_sync(self) -> None:
         env = self.offline_installer()
         shim = Path(self.temporary.name) / "offline-bin/shim.py"
@@ -177,6 +183,7 @@ class PackagingTests(unittest.TestCase):
         repeated = self.install(prefix, env)
         self.assertEqual(repeated.returncode, 0, repeated.stderr)
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX installer or symlink permissions")
     def test_interpreter_link_cannot_hide_shared_target_with_parent_traversal(self) -> None:
         trusted = Path(self.temporary.name) / "trusted"
         shared = Path(self.temporary.name) / "shared"
@@ -299,6 +306,7 @@ class PackagingTests(unittest.TestCase):
         two, _ = packaging.create_archive(self.root, Path(self.temporary.name) / "two")
         self.assertEqual(one.read_bytes(), two.read_bytes())
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX installer or symlink permissions")
     def test_allowed_symlink_is_rejected(self) -> None:
         outside = Path(self.temporary.name) / "secret.py"
         outside.write_text("private")
@@ -308,6 +316,7 @@ class PackagingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "non-regular"):
             packaging.release_files(self.root)
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX installer or symlink permissions")
     def test_symlinked_source_directory_is_rejected(self) -> None:
         outside = Path(self.temporary.name) / "private"
         outside.mkdir()
@@ -320,6 +329,17 @@ class PackagingTests(unittest.TestCase):
         (self.root / "uv.lock").unlink()
         with self.assertRaisesRegex(ValueError, "uv.lock"):
             packaging.release_files(self.root)
+
+    def test_source_release_requires_both_backends_and_native_builder(self) -> None:
+        for path in ("src/telegram_local_mcp/_paths_posix.py",
+                     "src/telegram_local_mcp/_paths_windows.py",
+                     "src/telegram_local_mcp/_path_error.py",
+                     "scripts/build_codex_runtime.py", "scripts/windows_launcher.c"):
+            with self.subTest(path=path):
+                (self.root / path).unlink(missing_ok=True)
+                with self.assertRaisesRegex(ValueError, path):
+                    packaging.release_files(self.root)
+                self.write(path)
 
     def test_version_mismatch_fails_release(self) -> None:
         (self.root / "pyproject.toml").write_text(
@@ -341,6 +361,7 @@ class PackagingTests(unittest.TestCase):
         self.assertTrue((destination / "src/telegram_local_mcp/__init__.py").is_file())
         self.assertFalse((destination / ".venv").exists())
 
+    @unittest.skipIf(os.name == "nt", "requires POSIX installer or symlink permissions")
     def test_installer_handles_spaces_and_keeps_runtime_out_of_source(self) -> None:
         """Run the real shell installer with an offline uv test double."""
         repository = SCRIPT.parent.parent

@@ -116,16 +116,19 @@ def test_vault_rejects_malformed_credentials(backend, record):
 def test_state_files_are_private_and_atomic(monkeypatch, tmp_path):
     monkeypatch.setenv("TG_LOCAL_STATE_DIR", str(tmp_path / "state"))
     root = paths.state_dir()
-    assert stat.S_IMODE(root.stat().st_mode) == 0o700
+    if os.name != "nt":
+        assert stat.S_IMODE(root.stat().st_mode) == 0o700
     target = root / "record"
     paths.secure_write(target, b"first")
     paths.secure_write(target, b"second")
     assert paths.secure_read(target) == b"second"
-    assert stat.S_IMODE(target.stat().st_mode) == 0o600
+    if os.name != "nt":
+        assert stat.S_IMODE(target.stat().st_mode) == 0o600
     paths.secure_delete(target)
     assert not target.exists()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX mode checks, see test_windows for ACLs")
 def test_state_rejects_symlink_component_and_loose_permissions(monkeypatch, tmp_path):
     real = tmp_path / "real"
     real.mkdir(mode=0o700)
@@ -140,6 +143,7 @@ def test_state_rejects_symlink_component_and_loose_permissions(monkeypatch, tmp_
         paths.state_dir()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX mode checks, see test_windows for ACLs")
 def test_state_rejects_file_symlinks_loose_files_and_hardlinks(monkeypatch, tmp_path):
     monkeypatch.setenv("TG_LOCAL_STATE_DIR", str(tmp_path / "state"))
     root = paths.state_dir()
@@ -171,11 +175,14 @@ def test_state_read_has_size_limit(monkeypatch, tmp_path):
         paths.secure_read(target, max_bytes=5)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX mode checks, see test_windows for ACLs")
 def test_ensure_private_directory_creates_nested_private_components(tmp_path):
     target = tmp_path / "nested" / "preferences"
     assert paths.ensure_private_dir(target) == target
-    assert stat.S_IMODE(target.stat().st_mode) == 0o700
-    assert stat.S_IMODE(target.parent.stat().st_mode) == 0o700
+    if os.name != "nt":
+        assert stat.S_IMODE(target.stat().st_mode) == 0o700
+    if os.name != "nt":
+        assert stat.S_IMODE(target.parent.stat().st_mode) == 0o700
     target.chmod(0o755)
     with pytest.raises(paths.PathError):
         paths.ensure_private_dir(target)

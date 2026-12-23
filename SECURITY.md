@@ -48,9 +48,19 @@ flowchart LR
 - Tool results scrub known hash/session values, withhold Telegram auth service
   messages and apparent code notifications; no raw exception/debug output.
   These filters cannot detect every secret someone might write in an ordinary chat.
-- Private state directories 0700/files 0600; owner checks, no symlink/hardlink
-  following for state I/O, bounded file reads and atomic replacement. Drafts are
-  authenticated Fernet ciphertext; the encryption key is in the native store.
+- State I/O checks ownership, rejects links, bounds reads and replaces files
+  atomically. POSIX directories use 0700 and files use 0600. Drafts are
+  authenticated Fernet ciphertext with a key in the native store.
+- Windows creates private state with a protected DACL for the current user
+  and SYSTEM. It checks existing owners and ACLs, pins each directory without
+  delete sharing, rejects reparse points, hardlinks and network paths, and
+  uses byte-range locks across processes. Existing private objects must belong
+  to the current user. SYSTEM and local Administrators are trusted principals.
+- Windows Credential Manager writes use local-machine persistence in the
+  current user's credential set. Oversized records fail before the write.
+  Login and approval require actual console input and output handles on
+  Windows. The launcher accepts only `serve` and selects a bundled executable
+  by an absolute path relative to its own location.
 - Drafts bind account/session, recipient, body and reply target; expire in 30
   minutes; atomic single-use claim occurs before sending. No automatic retry of
   an uncertain send. Parser errors do not echo unrecognized credential arguments.
@@ -69,7 +79,8 @@ Telegram's own credentials entirely off the network can be true for a client log
 
 A compromised OS, dependency, MCP host, same-user shell process or model with broad
 shell permission can bypass application boundaries or inspect process/keychain
-state. The TTY guard prevents accidental piped login; a process can create a PTY.
+state. The TTY guard prevents accidental piped login. A process can create a
+PTY or a Windows pseudoconsole.
 It does not cryptographically prove a human approved a send. Never run login or
 approval under an agent-controlled PTY. OS keychain access is not isolation from all
 applications running as you; consider a dedicated OS account/agent permission policy

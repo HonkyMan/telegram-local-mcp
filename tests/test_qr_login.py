@@ -216,6 +216,7 @@ def test_qr_render_is_local_glyphs_without_url_or_disk(tmp_path, monkeypatch):
     output = io.StringIO()
     output.isatty = lambda: True
     monkeypatch.setattr(auth, "require_local_tty", lambda: None)
+    monkeypatch.setattr(auth, "_qr_ansi_available", lambda: True)
     monkeypatch.setattr(auth.sys, "stdout", output)
     auth._display_qr("tg://login?token=SYNTHETIC_TOKEN")
     rendered = output.getvalue()
@@ -341,7 +342,8 @@ async def test_real_telethon_qr_refresh_removes_expired_wait_handler(monkeypatch
             asyncio.create_task(client.handlers[0](types.UpdateLoginToken()))
 
     monkeypatch.setattr(auth, "_display_qr", render)
-    monkeypatch.setattr(auth, "_QR_WAIT_SECONDS", 0.01)
+    # Leave room for Windows event-loop timers with a 15.6 ms tick.
+    monkeypatch.setattr(auth, "_QR_WAIT_SECONDS", 0.15)
     await auth._qr_login(client)
     assert client.authorized and client.handlers == []
     assert len(seen) == 2 and seen[0] != seen[1]
@@ -387,8 +389,8 @@ async def test_real_telethon_confirmation_timeout_keeps_authorized_session(monke
         asyncio.create_task(client.handlers[0](types.UpdateLoginToken()))
 
     monkeypatch.setattr(auth, "_display_qr", render)
-    monkeypatch.setattr(auth, "_QR_WAIT_SECONDS", 0.01)
-    monkeypatch.setattr(auth, "_QR_CONFIRM_GRACE_SECONDS", 0.01, raising=False)
+    monkeypatch.setattr(auth, "_QR_WAIT_SECONDS", 0.15)
+    monkeypatch.setattr(auth, "_QR_CONFIRM_GRACE_SECONDS", 0.1, raising=False)
     # Parent timeout below keeps a missing implementation from hanging 15 seconds.
     async with asyncio.timeout(1):
         await auth._qr_login(client)

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from .paths import advisory_lock, secure_delete, secure_read, secure_write
+from .paths import advisory_lock, ensure_private_dir, secure_delete, secure_read, secure_write
 
 
 class OutboxError(Exception):
@@ -21,8 +21,7 @@ class OutboxError(Exception):
 
 class Outbox:
     def __init__(self, root: Path, key: bytes):
-        self.root = root
-        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.root = ensure_private_dir(root)
         self.cipher = Fernet(key)
 
     def _path(self, draft_id):

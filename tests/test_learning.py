@@ -1,4 +1,5 @@
 import json
+import os
 from datetime import date, timedelta
 
 import pytest
@@ -78,8 +79,9 @@ def test_changed_preferences_have_private_previous_backup_and_fixed_guidance(tmp
     assert skill_path.with_name("SKILL.previous.md").read_bytes() == previous_skill
     assert "Verify the selected chat" in skill_path.read_text()
     assert "message references" in skill_path.read_text()
-    for path in [tmp_path, *tmp_path.rglob("*")]:
-        assert path.stat().st_mode & 0o777 == (0o700 if path.is_dir() else 0o600)
+    if os.name != "nt":
+        for path in [tmp_path, *tmp_path.rglob("*")]:
+            assert path.stat().st_mode & 0o777 == (0o700 if path.is_dir() else 0o600)
 
 
 @pytest.mark.parametrize("name", ["telemetry.json", "preferences.json"])
@@ -206,6 +208,7 @@ def test_repair_preflights_all_json_before_any_guidance_changes(tmp_path):
     assert backup.read_text() == '{"query": "arbitrary instructions"}'
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes and links")
 @pytest.mark.parametrize("damage", ["symlink", "permissions"])
 def test_repair_rejects_unsafe_files_before_mutating_guidance(tmp_path, damage):
     learning = Learning(tmp_path)

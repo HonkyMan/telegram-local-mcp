@@ -125,7 +125,8 @@ def main(argv=None):
             with Profiles().lease() as active:
                 status = asyncio.run(Service(active.vault, None, active.root).status())
                 status["active_profile"] = active.name if status["initialized"] else None
-            print(json.dumps(status, ensure_ascii=False))
+            # A Windows pipe may use an ANSI code page that cannot encode local_cli.
+            print(json.dumps(status, ensure_ascii=not sys.stdout.isatty()))
         elif args.command == "profiles":
             profiles = Profiles()
             with profiles.lease() as active:
@@ -182,7 +183,7 @@ def main(argv=None):
             }
             with Profiles().lease() as active:
                 result = getattr(Learning(active.root), operations[args.command])()
-            print(json.dumps(result, ensure_ascii=False))
+            print(json.dumps(result, ensure_ascii=not sys.stdout.isatty()))
         elif args.command in ("discard", "clear-outbox"):
             with Profiles().lease() as active:
                 box = Outbox(active.root / "outbox", active.vault.local_key())

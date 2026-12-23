@@ -55,6 +55,9 @@ Tell the user the exact recipient and text, and give the `approve <draft_id>`
 command for their own terminal using the shell-quoted `local_cli` path from
 `telegram_status`. For source installations use the source installer's stable
 command, normally `~/.local/share/telegram-local-mcp/bin/telegram-local`.
+For Windows PowerShell show `& 'PATH' approve 'DRAFT_ID'` using the current
+`local_cli` executable and the returned draft ID. Escape any apostrophe in
+the path as `''`. Do not use the internal server launcher for approval.
 Never execute this command yourself,
 provision a PTY, type confirmation, or claim sending succeeded from preparation.
 Drafts expire after 30 minutes and are single-use. On uncertain send outcome the

@@ -11,6 +11,10 @@ path (normally `~/.local/share/telegram-local-mcp/bin/telegram-local`). It proce
 the selected profile's local seven-day counters. Then inspect
 `telegram_preferences` for validated output.
 
+On Windows use PowerShell `& 'PATH' maintenance`, substituting the exact
+`local_cli` path from status. Escape any apostrophe inside the path as `''`.
+Use the current executable in the same Windows account as the plugin.
+
 The CLI stores only predefined operation/outcome and feedback category counters
 by day, retaining at most 56 days. It does not collect text, query, chat IDs, phone
 numbers, raw exceptions or transcripts. Repeated unread usage activates fixed

@@ -1,6 +1,6 @@
 {
   "name": "telegram-local-mcp",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Use your selected Telegram profile through a private local MCP server.",
   "author": {
     "name": "Telegram Local MCP contributors"

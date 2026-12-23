@@ -84,6 +84,10 @@ class Vault:
             backend = keyring.get_keyring()
             if type(backend) not in _native_backend_types():
                 raise VaultError("credential_backend_unavailable")
+            self._windows = type(backend).__module__ == "keyring.backends.Windows"
+            if self._windows:
+                # The default enterprise persistence permits profile roaming.
+                backend.persist = "local machine"
             self._backend = backend
         except VaultError:
             raise
@@ -100,6 +104,8 @@ class Vault:
             raise VaultError("credential_store_failed") from None
 
     def _set(self, name: str, value: str) -> None:
+        if self._windows and len(value.encode("utf-16-le")) > 2560:
+            raise VaultError("credential_record_too_large")
         try:
             self._backend.set_password(_SERVICE, name, value)
         except Exception:  # noqa: BLE001 -- Never expose platform/backend exception text.

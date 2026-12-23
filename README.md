@@ -14,9 +14,21 @@ https://github.com/HonkyMan/glimake-marketplace.git
 ```
 
 Выберите **Glimake Marketplace → Local Telegram Connector → Install**.
-Плагин включает локальный MCP для macOS и Linux на ARM64 и x64.
-ZIP для каждой платформы доступен в [релизе 0.3.2](https://github.com/HonkyMan/telegram-local-mcp/releases/tag/v0.3.2).
+Одна карточка устанавливает навыки Codex и локальную программу MCP, которая
+выполняет запросы к Telegram. Python, uv и библиотеки отдельно устанавливать
+не нужно. Пакет сам выбирает программу для вашей системы.
+
+Версия [0.4.0](https://github.com/HonkyMan/telegram-local-mcp/releases/tag/v0.4.0)
+поддерживает Windows 11, macOS и Linux на x64 и ARM64. В Windows нужен обычный
+сеанс пользователя с доступом к диспетчеру учётных данных. WSL не требуется.
+Программы для Windows поставляются без подписи Authenticode. Если запуск
+ограничен политикой организации, обратитесь к администратору.
 Дополнительные варианты установки описаны в [руководстве](docs/install.md).
+
+Если плагин уже установлен из этого каталога, перезапустите Codex
+и откройте новый чат. Для ручной проверки обновлений выполните
+`codex plugin marketplace upgrade glimake-marketplace`. Узнать версию
+работающего плагина можно через `telegram_status`.
 
 Откройте новый чат Codex и напишите **«Настрой Telegram Local»**. Плагин откроет
 мастер в браузере по умолчанию на этом компьютере. Создайте приложение на
@@ -27,7 +39,13 @@ ZIP для каждой платформы доступен в [релизе 0.3
 вводится в той же форме.
 
 Если вы предпочитаете терминал, используйте путь `local_cli` из `telegram_status`.
-У исходной установки есть стабильная команда по умолчанию:
+В Windows откройте PowerShell и замените путь в примере на полученный.
+
+```powershell
+& 'C:\Путь к плагину\runtime\windows-arm64\telegram-local.exe' login --qr
+```
+
+При установке из исходников на macOS и Linux по умолчанию работает команда
 
 ```sh
 ~/.local/share/telegram-local-mcp/bin/telegram-local login --qr
@@ -97,7 +115,8 @@ Telegram, ключ черновиков и локальные настройки
 
 `telegram_prepare_reply` создаёт **зашифрованный локальный черновик**, а не отправку.
 Для отправки вы сами запускаете `approve <draft_id>` через CLI из `telegram_status`.
-В исходной установке команда выглядит так:
+В PowerShell вызовите `& 'путь из local_cli' approve <draft_id>`, подставив
+идентификатор черновика без угловых скобок. Пример для исходной установки на Unix
 
 ```sh
 ~/.local/share/telegram-local-mcp/bin/telegram-local approve <draft_id>
@@ -118,11 +137,12 @@ Codex сохраняет ранее выданные Telegram-сессии.
 
 ## Безопасность и данные
 
-Ключи и сессии хранятся в macOS Keychain или Linux SecretService, загружаются
-только локальным процессом и не возвращаются MCP-инструментами. MCP использует stdio. Мастер настройки временно поднимает HTTP на `127.0.0.1`.
-Настройка и QR обслуживаются локально. Приватные локальные
-файлы имеют 0700/0600; черновики шифруются ключом из системного хранилища.
-Подробная модель угроз: [SECURITY.md](SECURITY.md).
+Ключи и сессии хранятся в Windows Credential Manager, macOS Keychain или Linux
+SecretService. Инструменты MCP не возвращают их в чат. MCP использует stdio.
+Мастер настройки временно открывает HTTP на `127.0.0.1`. Настройка и QR работают
+локально. На Windows доступ к состоянию ограничивают права NTFS, на macOS и Linux
+действуют режимы 0700/0600. Ключ шифрования черновиков хранится в системном
+хранилище. Подробнее в [модели угроз](SECURITY.md).
 
 **Тексты сообщений, которые читает агент, поступают в Codex и его модель.**
 Локальный MCP не делает обработку сообщений офлайн. Telegram также получает
@@ -157,8 +177,12 @@ skill не нужна. Автоматическая замена кода, ус�
 
 Ручной запуск: `maintenance`; восстановление прерванной записи шаблонов из
 валидного JSON: `repair-learning`. Некорректные JSON/права не исправляются снижением
-проверок. Папка состояния: macOS `~/Library/Application Support/telegram-local-mcp`,
-Linux `$XDG_STATE_HOME/telegram-local-mcp` или `~/.local/state/telegram-local-mcp`.
+проверок. Папка состояния зависит от системы.
+
+- Windows — `%LOCALAPPDATA%\telegram-local-mcp`
+- macOS — `~/Library/Application Support/telegram-local-mcp`
+- Linux — `$XDG_STATE_HOME/telegram-local-mcp` или `~/.local/state/telegram-local-mcp`
+
 Эта папка содержит личные данные. Храните её локально.
 Команда `insights` показывает отдельно агрегаты за 7 дней и за весь период хранения.
 
@@ -185,5 +209,5 @@ uv run --frozen python scripts/package_release.py
 
 У сценариев профилей и браузерного входа есть автоматические тесты с синтетическими
 данными. Для входа с реальным Telegram-аккаунтом, живого чтения и отправки есть
-[локальная приёмка](docs/live-acceptance.md). Native Windows в списке поддерживаемых
-платформ отсутствует.
+[локальная приёмка](docs/live-acceptance.md). Сборка программ для шести платформ,
+проверка Windows и создание единого пакета описаны в [инструкции по выпуску](docs/releasing.md).

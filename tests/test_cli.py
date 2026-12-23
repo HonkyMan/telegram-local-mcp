@@ -1,10 +1,26 @@
 import asyncio
+import io
+import json
 import subprocess
 import sys
 from contextlib import contextmanager
 from types import SimpleNamespace
 
 import pytest
+
+
+def test_redirected_status_preserves_unicode_executable_in_legacy_codepage(monkeypatch, tmp_path):
+    from telegram_local_mcp import cli, vault
+
+    binary = r"C:\Папка с пробелами\telegram-local.exe"
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", binary)
+    monkeypatch.setattr(vault.keyring, "get_keyring", lambda: None)
+    monkeypatch.setenv("TG_LOCAL_STATE_DIR", str(tmp_path / "state"))
+    stream = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", write_through=True)
+    monkeypatch.setattr(sys, "stdout", stream)
+    assert cli.main(["status"]) == 0
+    assert json.loads(stream.buffer.getvalue())["local_cli"] == binary
 
 
 @pytest.mark.parametrize(

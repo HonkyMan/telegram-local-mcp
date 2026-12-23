@@ -24,6 +24,7 @@
 !/pyproject.toml
 !/requirements.lock
 !/scripts/
+!/scripts/build_codex_runtime.py
 !/scripts/build_codex_runtime.sh
 !/scripts/codex-launch.sh
 !/scripts/codex_frozen_entry.py
@@ -33,6 +34,7 @@
 !/scripts/package_release.py
 !/scripts/run.sh
 !/scripts/smoke_codex.py
+!/scripts/windows_launcher.c
 !/skills/
 !/skills/telegram-maintenance/
 !/skills/telegram-maintenance/SKILL.md
@@ -43,6 +45,9 @@
 !/src/
 !/src/telegram_local_mcp/
 !/src/telegram_local_mcp/__init__.py
+!/src/telegram_local_mcp/_path_error.py
+!/src/telegram_local_mcp/_paths_posix.py
+!/src/telegram_local_mcp/_paths_windows.py
 !/src/telegram_local_mcp/adapter.py
 !/src/telegram_local_mcp/auth.py
 !/src/telegram_local_mcp/browser_setup.py
@@ -60,6 +65,7 @@
 !/src/telegram_local_mcp/setup_view/setup.js
 !/src/telegram_local_mcp/vault.py
 !/tests/
+!/tests/conftest.py
 !/tests/test_adapter.py
 !/tests/test_auth.py
 !/tests/test_browser_setup.py
@@ -75,4 +81,5 @@
 !/tests/test_reads.py
 !/tests/test_unread.py
 !/tests/test_vault.py
+!/tests/test_windows.py
 !/uv.lock

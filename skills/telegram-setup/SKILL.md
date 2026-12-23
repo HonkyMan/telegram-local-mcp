@@ -35,7 +35,14 @@ not isolated by this plugin. Refer to README/SECURITY for Telegram terms constra
    shell. The user runs
    `login --qr`, `profile-add NAME --qr`, or `profile-switch NAME` themselves in
    their own terminal. Omitting `--qr` uses the phone/code flow.
-5. If the native credential store is unavailable, restore Keychain/SecretService.
+   On Windows 11 use the native 0.4.0+ package. Show a PowerShell command such
+   as `& 'C:\Plugin\runtime\windows-arm64\telegram-local.exe' login --qr`,
+   substituting the exact `local_cli` value and doubling apostrophes inside
+   the single-quoted path. Never run it for the user.
+5. If the native credential store is unavailable, restore Windows Credential
+   Manager, Keychain or SecretService. Windows needs a signed-in local user
+   session and a private state directory on a local disk. Do not copy
+   credentials, relax ACLs or disable Windows security checks.
    Linux needs an unlocked SecretService and an active D-Bus session.
    When a session is already revoked externally, the user can run `forget-local`
    and confirm `FORGET LOCAL` before re-adding that profile.
@@ -61,7 +68,8 @@ is not configured, provide manual `maintenance`, and leave the scheduling step o
 Use this bounded prompt, resolving the installed command each time:
 
 > Call telegram_status and run its local_cli path with the maintenance argument
-> locally. Quote the path for the shell. For source installs use the stable
+> locally. Quote the path for the shell. In PowerShell use `& 'PATH' maintenance`
+> with doubled apostrophes in the path. For source installs use the stable
 > installed command. Then get validated
 > Telegram Local preferences and category-only operation/feedback aggregates. Look
 > for recurring patterns in the last seven days. Apply only this plugin's fixed

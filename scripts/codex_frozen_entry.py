@@ -6,10 +6,9 @@ import sys
 from telegram_local_mcp.cli import main
 
 
-def run() -> None:
+def run() -> int:
     if sys.argv[1:] != ["serve"]:
-        main()
-        return
+        return main()
     original_stdin, original_stdout = sys.stdin, sys.stdout
     with (
         os.fdopen(os.dup(original_stdin.fileno()), "r", encoding="utf-8") as stdin,
@@ -17,10 +16,10 @@ def run() -> None:
     ):
         try:
             sys.stdin, sys.stdout = stdin, stdout
-            main()
+            return main()
         finally:
             sys.stdin, sys.stdout = original_stdin, original_stdout
 
 
 if __name__ == "__main__":
-    run()
+    raise SystemExit(run())

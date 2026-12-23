@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,12 @@ from .vault import Credentials, VaultError
 
 
 def _browser_open(url: str) -> None:
+    if sys.platform == "win32":
+        try:
+            os.startfile(url)
+        except (OSError, NotImplementedError):
+            raise BrowserSetupError("browser_open_failed") from None
+        return
     launcher = "/usr/bin/open" if sys.platform == "darwin" else shutil.which("xdg-open")
     if launcher is None:
         raise BrowserSetupError("browser_open_failed")
