@@ -244,10 +244,13 @@ class PackagingTests(unittest.TestCase):
         ):
             self.write(path)
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        # Git for Windows rejects NUL as an excludes file.
+        excludes = self.root.parent / "empty-excludes"
+        excludes.touch()
 
         def git(*args):
             return subprocess.check_output(
-                ["git", "-c", f"core.excludesFile={os.devnull}", *args],
+                ["git", "-c", f"core.excludesFile={excludes.as_posix()}", *args],
                 cwd=self.root, env=env, text=True,
             )
 
