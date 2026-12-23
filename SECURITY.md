@@ -1,8 +1,7 @@
 # Security model
 
-This model covers Telegram Local v0.2.0. The original implementation and dependency review dates to 2026-11-17. See `docs/research.md` and
-`docs/security-review.md` for sources and review evidence. This is not a formal
-cryptographic audit or a guarantee that no vulnerability exists.
+This document describes the security model and limits of Telegram Local.
+It provides no guarantee that the implementation is free of vulnerabilities.
 
 ## Data flow
 
@@ -86,8 +85,9 @@ when working across accounts. Browser extensions, an agent observing the browser
 or another process running as the same OS user can compromise local setup. Keep
 the browser setup tab and terminal QR private.
 
-Telegram's current API and content-licensing terms contain AI/content restrictions.
-See the primary links and precise uncertainty in `docs/research.md`. Account login
+Consult Telegram's [API terms](https://core.telegram.org/api/terms) and
+[content licensing terms](https://telegram.org/tos/content-licensing) for
+restrictions on the use of content with AI services. Account login
 does not establish rights to process every correspondent's content. No automatic
 training on messages or bulk collection is implemented. Public compliance has not
 been legally certified.

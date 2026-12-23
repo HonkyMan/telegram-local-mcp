@@ -18,68 +18,42 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-SETUP_VIEW_FILES = frozenset(
-    f"src/telegram_local_mcp/setup_view/{filename}"
-    for filename in ("index.html", "setup.css", "setup.js")
-)
-EXACT_FILES = (
-    frozenset(
-        {
-            ".codex-plugin/plugin.json",
-            ".agents/plugins/marketplace.json",
-            "assets/telegram-local.png",
-            ".mcp.json",
-            ".gitignore",
-            "README.md",
-            "LICENSE",
-            "SECURITY.md",
-            "CHANGELOG.md",
-            "pyproject.toml",
-            "uv.lock",
-            "requirements.lock",
-            "scripts/install.sh",
-            "scripts/run.sh",
-            "scripts/package_release.py",
-            "scripts/check_release.py",
-        }
-    )
-    | SETUP_VIEW_FILES
-)
-REQUIRED_FILES = (
-    frozenset(
-        {
-            ".codex-plugin/plugin.json",
-            ".agents/plugins/marketplace.json",
-            ".mcp.json",
-            "README.md",
-            "LICENSE",
-            "pyproject.toml",
-            "uv.lock",
-            "scripts/install.sh",
-            "scripts/run.sh",
-            "scripts/package_release.py",
-            "src/telegram_local_mcp/__init__.py",
-        }
-    )
-    | SETUP_VIEW_FILES
-)
-FORBIDDEN_PARTS = frozenset(
-    {
-        ".git",
-        ".venv",
-        "venv",
-        ".env",
-        "__pycache__",
-        ".pytest_cache",
-        ".ruff_cache",
-        "node_modules",
-        "dist",
-        "build",
-        "state",
-        "sessions",
-        "credentials",
-    }
-)
+
+
+def public_files(project: Path) -> frozenset[str]:
+    """Accept only literal, repository-rooted paths from the Hatch manifest."""
+    if project.is_symlink():
+        raise ValueError("Refusing symlinked project metadata")
+    config = tomllib.loads(project.read_text(encoding="utf-8"))
+    paths = config["tool"]["hatch"]["build"]["include"]
+    if not isinstance(paths, list) or not paths:
+        raise ValueError("Expected a non-empty list of public files")
+    for path in paths:
+        if not isinstance(path, str) or not re.fullmatch(r"/[A-Za-z0-9._/-]+", path):
+            raise ValueError(f"Expected a literal public file path: {path}")
+        if any(part in {"", ".", "..", ".git"} for part in path[1:].split("/")):
+            raise ValueError(f"Expected a literal public file path: {path}")
+    return frozenset(path[1:] for path in paths)
+
+
+REQUIRED_FILES = public_files(PROJECT_ROOT / "pyproject.toml")
+
+
+def source_gitignore() -> str:
+    """Let Git descend only into the directories containing approved files."""
+    entries = set()
+    for filename in REQUIRED_FILES:
+        entries.add("!/" + filename)
+        for parent in PurePosixPath(filename).parents:
+            if parent.parts:
+                entries.add(f"!/{parent}/")
+    return "\n".join([
+        "# Generated from [tool.hatch.build] in pyproject.toml.",
+        "# New files stay local until explicitly listed. See docs/releasing.md.",
+        "*",
+        *sorted(entries),
+        "",
+    ])
 
 
 def _installation_path(value: Path) -> Path:
@@ -270,71 +244,22 @@ def secure_uv_lock(value: Path) -> None:
         os.close(parent)
 
 
-def is_allowed(relative: PurePosixPath) -> bool:
-    """All additions require a deliberate extension of this allowlist."""
-    if relative.is_absolute() or ".." in relative.parts:
-        return False
-    if any(part in FORBIDDEN_PARTS for part in relative.parts):
-        return False
-    if relative.as_posix() in EXACT_FILES:
-        return True
-    parts = relative.parts
-    if parts[:2] == ("src", "telegram_local_mcp"):
-        return relative.suffix == ".py" and not any(part.startswith(".") for part in parts[2:])
-    if parts[0:1] == ("docs",):
-        return len(parts) == 2 and relative.suffix == ".md" and not parts[1].startswith(".")
-    if parts[0:1] == ("skills",):
-        if any(part.startswith(".") for part in parts[1:]):
-            return False
-        return (len(parts) == 3 and relative.name == "SKILL.md") or (
-            len(parts) >= 4 and parts[2] == "references" and relative.suffix == ".md"
-        )
-    if parts[0:1] == ("tests",):
-        return len(parts) == 2 and relative.name.startswith("test_") and relative.suffix == ".py"
-    if parts[:2] == (".github", "workflows"):
-        return len(parts) == 3 and relative.suffix in {".yml", ".yaml"}
-    return False
-
-
 def release_files(source: Path) -> list[Path]:
+    """Read only approved paths, including when building outside a Git checkout."""
     source = source.resolve(strict=True)
-    files: list[Path] = []
-    # Do not follow directory symlinks: even an allowed name must stay in this release.
-    for current, directories, filenames in os.walk(source, followlinks=False):
-        current_path = Path(current)
-        for name in list(directories):
-            child = current_path / name
-            if name in FORBIDDEN_PARTS:
-                directories.remove(name)
-                continue
-            if child.is_symlink():
-                relative = child.relative_to(source)
-                if relative.parts[0] in {
-                    "src",
-                    "docs",
-                    "skills",
-                    "assets",
-                    "tests",
-                    "scripts",
-                    ".codex-plugin",
-                    ".agents",
-                    ".github",
-                }:
-                    raise ValueError(f"Refusing symlink in release source: {relative}")
-                directories.remove(name)
-        for name in filenames:
-            child = current_path / name
-            relative = child.relative_to(source)
-            if not is_allowed(PurePosixPath(relative.as_posix())):
-                continue
-            if child.is_symlink() or not child.is_file():
-                raise ValueError(f"Refusing non-regular release file: {relative}")
-            files.append(child)
-    files.sort(key=lambda path: path.relative_to(source).as_posix())
-    actual = {path.relative_to(source).as_posix() for path in files}
-    missing = sorted(REQUIRED_FILES - actual)
-    if missing:
-        raise ValueError(f"Missing required release files: {', '.join(missing)}")
+    files = []
+    for relative in sorted(REQUIRED_FILES):
+        parent = source
+        for part in PurePosixPath(relative).parts[:-1]:
+            parent /= part
+            if parent.is_symlink() or (hasattr(parent, "is_junction") and parent.is_junction()):
+                raise ValueError(f"Refusing symlink in release source: {relative}")
+        path = source / relative
+        if path.is_symlink():
+            raise ValueError(f"Refusing non-regular release file: {relative}")
+        if not path.is_file():
+            raise ValueError(f"Missing required release file: {relative}")
+        files.append(path)
     return files
 
 
@@ -412,6 +337,9 @@ def main() -> int:
     parser.add_argument("--source", type=Path, default=PROJECT_ROOT)
     operation = parser.add_mutually_exclusive_group()
     operation.add_argument(
+        "--print-gitignore", action="store_true", help="Print Git rules for the public files"
+    )
+    operation.add_argument(
         "--stage", type=Path, help="Copy an allowlisted release to a new directory"
     )
     operation.add_argument(
@@ -433,7 +361,9 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=PROJECT_ROOT / "dist")
     args = parser.parse_args()
     try:
-        if args.secure_uv_lock:
+        if args.print_gitignore:
+            print(source_gitignore(), end="")
+        elif args.secure_uv_lock:
             secure_uv_lock(args.secure_uv_lock)
         elif args.prepare_install_root:
             print(check_installation(args.prepare_install_root, create=True))

@@ -6,9 +6,11 @@ import importlib.util
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 import zipfile
 from pathlib import Path
@@ -34,6 +36,9 @@ class PackagingTests(unittest.TestCase):
         )
         (self.root / "pyproject.toml").write_text(
             '[project]\nname = "telegram-local-mcp"\nversion = "0.1.0"\n'
+            "[tool.hatch.build]\ninclude = "
+            + json.dumps(["/" + name for name in sorted(packaging.REQUIRED_FILES)])
+            + "\n"
         )
 
     def tearDown(self) -> None:
@@ -192,6 +197,57 @@ class PackagingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "interpreter"):
             packaging.check_installation(prefix)
 
+    def test_manifest_rejects_globs_and_paths_outside_the_project(self) -> None:
+        project = self.root / "pyproject.toml"
+        for name in ("docs/file.md", "/docs/*.md", "/../file", "//other", "/.git/config"):
+            with self.subTest(path=name):
+                project.write_text(f'[tool.hatch.build]\ninclude = ["{name}"]\n')
+                with self.assertRaises(ValueError):
+                    packaging.public_files(project)
+
+    def test_source_and_git_use_the_same_public_files(self) -> None:
+        rules = (SCRIPT.parent.parent / ".gitignore").read_text(encoding="utf-8")
+        self.assertEqual(rules, packaging.source_gitignore())
+        project = packaging.PROJECT_ROOT
+        config = tomllib.loads((project / "pyproject.toml").read_text(encoding="utf-8"))
+        # Hatch otherwise also bundles local AUTHORS*, LICENSE* and NOTICE* files.
+        self.assertEqual(config["project"]["license-files"], ["LICENSE"])
+        files = packaging.release_files(project)
+        self.assertEqual(
+            {path.relative_to(project).as_posix() for path in files},
+            packaging.REQUIRED_FILES,
+        )
+        if (project / ".git").exists() and shutil.which("git"):
+            tracked = subprocess.check_output(
+                ["git", "ls-files", "-z"], cwd=project, text=True,
+            ).rstrip("\0").split("\0")
+            self.assertFalse(set(tracked) - packaging.REQUIRED_FILES)
+
+    @unittest.skipUnless(shutil.which("git"), "requires Git")
+    def test_new_checkout_keeps_local_files_private(self) -> None:
+        # Use a fresh index without the developer's personal Git excludes.
+        self.write(".gitignore", (SCRIPT.parent.parent / ".gitignore").read_text())
+        for path in (
+            "AGENTS.md", ".codex/settings.json", ".agents/notes.md", "profile.session",
+            "profiles.json", ".env", "credentials.json", "state/telemetry.json",
+            "outbox/new.draft", "backup.sqlite-wal", "private.key", "error.log",
+            "docs/internal.md", "src/telegram_local_mcp/debug.py", "tests/test_local.py",
+            "skills/telegram-setup/references/notes.md", "dist/screenshot.png",
+            "scripts/local.sh", ".github/workflows/local.yml", "local.patch",
+        ):
+            self.write(path)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+        def git(*args):
+            return subprocess.check_output(
+                ["git", "-c", f"core.excludesFile={os.devnull}", *args],
+                cwd=self.root, env=env, text=True,
+            )
+
+        git("init", "--quiet")
+        git("add", "--all")
+        self.assertEqual(set(git("ls-files").splitlines()), packaging.REQUIRED_FILES)
+
     def test_archive_omits_sessions_credentials_and_build_junk(self) -> None:
         secrets = [
             ".env",
@@ -201,6 +257,14 @@ class PackagingTests(unittest.TestCase):
             "src/telegram_local_mcp/account.session",
             "src/telegram_local_mcp/__pycache__/leak.py",
             "docs/account.json",
+            "docs/internal.md",
+            "docs/AGENTS.md",
+            "skills/local/SKILL.md",
+            "skills/telegram-use/references/local.md",
+            ".github/workflows/local.yml",
+            "src/telegram_local_mcp/debug.py",
+            "src/telegram_local_mcp/setup_view/debug.json",
+            "tests/test_personal.py",
             "skills/read/secrets.json",
             ".venv/bin/python",
             "build/lib/leak.py",
@@ -210,14 +274,14 @@ class PackagingTests(unittest.TestCase):
         ]
         for relative in secrets:
             self.write(relative, "NEVER_DISTRIBUTE_PRIVATE_STATE")
-        self.write("skills/telegram-local/SKILL.md")
+        self.write("skills/telegram-setup/SKILL.md")
         self.write("docs/install.md")
         archive, checksum = packaging.create_archive(
             self.root, Path(self.temporary.name) / "output"
         )
         with zipfile.ZipFile(archive) as bundle:
             names = bundle.namelist()
-            self.assertIn("telegram-local-mcp-0.1.0/skills/telegram-local/SKILL.md", names)
+            self.assertIn("telegram-local-mcp-0.1.0/skills/telegram-setup/SKILL.md", names)
             self.assertIn("telegram-local-mcp-0.1.0/docs/install.md", names)
             self.assertFalse(
                 any(b"NEVER_DISTRIBUTE_PRIVATE_STATE" in bundle.read(name) for name in names)
@@ -225,6 +289,10 @@ class PackagingTests(unittest.TestCase):
             for relative in secrets:
                 self.assertNotIn(f"telegram-local-mcp-0.1.0/{relative}", names)
         self.assertIn(archive.name, checksum.read_text())
+        stage = Path(self.temporary.name) / "stage"
+        packaging.stage_release(self.root, stage)
+        for relative in secrets:
+            self.assertFalse((stage / relative).exists(), relative)
 
     def test_archive_is_reproducible(self) -> None:
         one, _ = packaging.create_archive(self.root, Path(self.temporary.name) / "one")
@@ -234,13 +302,16 @@ class PackagingTests(unittest.TestCase):
     def test_allowed_symlink_is_rejected(self) -> None:
         outside = Path(self.temporary.name) / "secret.py"
         outside.write_text("private")
-        (self.root / "src/telegram_local_mcp/leak.py").symlink_to(outside)
+        module = self.root / "src/telegram_local_mcp/adapter.py"
+        module.unlink()
+        module.symlink_to(outside)
         with self.assertRaisesRegex(ValueError, "non-regular"):
             packaging.release_files(self.root)
 
     def test_symlinked_source_directory_is_rejected(self) -> None:
         outside = Path(self.temporary.name) / "private"
         outside.mkdir()
+        (self.root / "skills").rename(outside / "original")
         (self.root / "skills").symlink_to(outside, target_is_directory=True)
         with self.assertRaisesRegex(ValueError, "symlink"):
             packaging.release_files(self.root)

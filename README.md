@@ -179,12 +179,10 @@ uv run --frozen ruff check src tests scripts
 uv run --frozen python scripts/package_release.py
 ```
 
-Обзор Telethon, TDLib, Kurigram, Pyrogram, GramJS, gotd и готовых MCP:
-[исследование с Context7](docs/research.md). Граф зависимостей зафиксирован в
-`uv.lock`; `requirements.lock` содержит runtime-пакеты с SHA-256.
-Отчёты: [проверка установки](docs/packaging-verification.md),
-[проверка безопасности](docs/security-review.md).
-Итоговая сводка первой версии: [проверки и границы приёмки](docs/verification.md).
+Граф зависимостей зафиксирован в `uv.lock`. Файл `requirements.lock` содержит
+пакеты для запуска и их контрольные суммы SHA-256. Новые файлы по умолчанию
+остаются локальными. [Как добавить файл в проект и сборку](docs/releasing.md).
+
 У сценариев профилей и браузерного входа есть автоматические тесты с синтетическими
 данными. Для входа с реальным Telegram-аккаунтом, живого чтения и отправки есть
 [локальная приёмка](docs/live-acceptance.md). Native Windows в списке поддерживаемых

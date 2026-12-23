@@ -9,6 +9,7 @@ description = "Local-only Telegram Core API connector for Codex with OS-protecte
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
 license = "MIT"
+license-files = ["LICENSE"]
 dependencies = [
   "telethon==1.45.0",
   "mcp==1.30.0",
@@ -34,5 +35,71 @@ asyncio_default_fixture_loop_scope = "function"
 target-version = "py311"
 line-length = 100
 
+# Literal root-relative files shared by Git, Hatch and the release packager.
+# After editing, regenerate .gitignore as described in docs/releasing.md.
+[tool.hatch.build]
+include = [
+  "/.agents/plugins/marketplace.json",
+  "/.codex-plugin/plugin.json",
+  "/.github/workflows/verify.yml",
+  "/.gitignore",
+  "/.mcp.json",
+  "/CHANGELOG.md",
+  "/LICENSE",
+  "/README.md",
+  "/SECURITY.md",
+  "/assets/telegram-local.png",
+  "/docs/install.md",
+  "/docs/live-acceptance.md",
+  "/docs/releasing.md",
+  "/pyproject.toml",
+  "/requirements.lock",
+  "/scripts/build_codex_runtime.sh",
+  "/scripts/codex-launch.sh",
+  "/scripts/codex_frozen_entry.py",
+  "/scripts/collect_runtime_notices.py",
+  "/scripts/install.sh",
+  "/scripts/package_codex.py",
+  "/scripts/package_release.py",
+  "/scripts/run.sh",
+  "/scripts/smoke_codex.py",
+  "/skills/telegram-maintenance/SKILL.md",
+  "/skills/telegram-setup/SKILL.md",
+  "/skills/telegram-use/SKILL.md",
+  "/src/telegram_local_mcp/__init__.py",
+  "/src/telegram_local_mcp/adapter.py",
+  "/src/telegram_local_mcp/auth.py",
+  "/src/telegram_local_mcp/browser_setup.py",
+  "/src/telegram_local_mcp/cli.py",
+  "/src/telegram_local_mcp/learning.py",
+  "/src/telegram_local_mcp/outbox.py",
+  "/src/telegram_local_mcp/paths.py",
+  "/src/telegram_local_mcp/profile_flow.py",
+  "/src/telegram_local_mcp/profiles.py",
+  "/src/telegram_local_mcp/server.py",
+  "/src/telegram_local_mcp/service.py",
+  "/src/telegram_local_mcp/setup_view/index.html",
+  "/src/telegram_local_mcp/setup_view/setup.css",
+  "/src/telegram_local_mcp/setup_view/setup.js",
+  "/src/telegram_local_mcp/vault.py",
+  "/tests/test_adapter.py",
+  "/tests/test_auth.py",
+  "/tests/test_browser_setup.py",
+  "/tests/test_cli.py",
+  "/tests/test_codex_release.py",
+  "/tests/test_learning.py",
+  "/tests/test_outbox.py",
+  "/tests/test_packaging.py",
+  "/tests/test_profile_integration.py",
+  "/tests/test_profiles.py",
+  "/tests/test_protocol.py",
+  "/tests/test_qr_login.py",
+  "/tests/test_reads.py",
+  "/tests/test_unread.py",
+  "/tests/test_vault.py",
+  "/uv.lock",
+]
+
 [tool.hatch.build.targets.wheel]
-packages = ["src/telegram_local_mcp"]
+sources = ["src"]
+exclude = ["/**", "!/src/telegram_local_mcp/**"]
