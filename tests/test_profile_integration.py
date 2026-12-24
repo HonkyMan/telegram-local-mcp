@@ -71,7 +71,7 @@ def transport(monkeypatch):
 
 async def call(app, tool, **arguments):
     result = await app.call_tool(tool, arguments)
-    return json.loads(next(content.text for content in result if content.type == "text"))
+    return json.loads(next(content.text for content in result.content if content.type == "text"))
 
 
 async def test_long_lived_mcp_switches_session_and_profile_data(profiles, transport):
