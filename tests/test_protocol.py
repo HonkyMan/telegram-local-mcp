@@ -1,11 +1,13 @@
+import asyncio
 import json
 import sys
 
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
+import pytest
+from mcp import Client, StdioServerParameters
 
 
-async def test_real_stdio_handshake_and_auth_free_status(tmp_path):
+@pytest.mark.parametrize(("mode", "version"), [("auto", "2026-07-28"), ("legacy", "2025-11-25")])
+async def test_real_stdio_handshake_and_auth_free_status(tmp_path, mode, version):
     tmp_path.chmod(0o700)
     params = StdioServerParameters(
         command=sys.executable,
@@ -15,11 +17,8 @@ async def test_real_stdio_handshake_and_auth_free_status(tmp_path):
             "PYTHON_KEYRING_BACKEND": "keyring.backends.fail.Keyring",
         },
     )
-    async with (
-        stdio_client(params) as (read, write),
-        ClientSession(read, write) as client,
-    ):
-        await client.initialize()
+    async with Client(params, mode=mode) as client:
+        assert client.protocol_version == version
         tools = (await client.list_tools()).tools
         names = {tool.name for tool in tools}
         assert {
@@ -30,13 +29,16 @@ async def test_real_stdio_handshake_and_auth_free_status(tmp_path):
             "telegram_prepare_reply",
         } <= names
         assert not names & {"login", "send_message", "execute", "export_session", "approve"}
-        result = await client.call_tool("telegram_status", {})
-        text = " ".join(part.text for part in result.content if part.type == "text")
-        status = json.loads(text)
+        # Multiple chats can have requests in flight on the same stdio connection.
+        status_result, chats_result = await asyncio.gather(
+            client.call_tool("telegram_status", {}),
+            client.call_tool("telegram_list_chats", {"limit": 10}),
+        )
+        status = json.loads(" ".join(p.text for p in status_result.content if p.type == "text"))
         assert status["initialized"] is False
         assert status["credential_store"] == "unavailable"
-        result = await client.call_tool("telegram_list_chats", {"limit": 10})
-        text = " ".join(part.text for part in result.content if part.type == "text")
+        assert status["network_checked"] is False
+        text = " ".join(part.text for part in chats_result.content if part.type == "text")
         assert "credential_store_unavailable" in text
 
 
@@ -52,10 +54,10 @@ async def test_mcp_can_request_a_local_window_but_cannot_select_an_account(monke
     monkeypatch.setattr(server, "BrowserLauncher", lambda *_: launch)
     app = server.build_server()
     result = await app.call_tool("telegram_open_setup", {"action": "switch"})
-    assert json.loads(result[0].text) == {"ok": True, "opened": True}
+    assert json.loads(result.content[0].text) == {"ok": True, "opened": True}
     assert requests == ["switch"]
     tool = next(tool for tool in await app.list_tools() if tool.name == "telegram_open_setup")
-    assert set(tool.inputSchema["properties"]) == {"action"}
+    assert set(tool.input_schema["properties"]) == {"action"}
 
 
 async def test_native_status_reports_current_standalone_cli(monkeypatch, tmp_path):
