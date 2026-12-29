@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -63,6 +64,9 @@ jobs:
         run: uv run --locked --managed-python --python 3.12 pytest -q -rs
       - name: Build native console runtime
         run: uv run --locked --no-dev --group bundle --managed-python --python 3.12 python scripts/build_codex_runtime.py dist/runtime
+      - name: Collect notices from the same Windows build environment
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/')
+        run: uv run --locked --no-dev --group bundle --managed-python --python 3.12 python scripts/collect_runtime_notices.py dist/runtime/THIRD_PARTY_NOTICES.txt
       - name: Compile x64 selector for the shared package
         run: uv run --locked --only-group selector --managed-python --python 3.12 python -m ziglang cc -target x86_64-windows-gnu -Os -s -municode -Wall -Werror -o dist/launch.exe scripts/windows_launcher.c
       - name: Validate PE architecture and create ZIP
@@ -71,3 +75,78 @@ jobs:
         run: |
           $zip = Get-Item "dist/*-$env:TARGET.zip"
           uv run --locked --no-dev --python 3.12 python scripts/smoke_codex.py $zip.FullName --windows-launcher dist/launch.exe
+      - name: Export tested Windows files for manual packaging
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            dist/runtime/
+            dist/launch.exe
+            dist/*.zip*
+          if-no-files-found: error
+          retention-days: 3
+
+  unix:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            target: linux-x64
+          - runner: ubuntu-22.04-arm
+            target: linux-arm64
+          - runner: macos-15
+            target: macos-arm64
+          - runner: macos-15-intel
+            target: macos-x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: "0.13.8"
+          enable-cache: false
+      - name: Use a neutral build prefix for embedded Python paths
+        run: |
+          prefix=$(mktemp -d /tmp/telegram-build.XXXXXXXX)
+          echo "UV_PYTHON_INSTALL_DIR=$prefix/python" >> "$GITHUB_ENV"
+          echo "BUILD_PREFIX=$prefix" >> "$GITHUB_ENV"
+      - name: Build static OpenSSL for the Intel macOS cryptography sdist
+        if: matrix.target == 'macos-x64'
+        run: |
+          cd "$BUILD_PREFIX"
+          curl --fail --location --retry 3 -o openssl.tar.gz https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
+          echo "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03  openssl.tar.gz" | shasum -a 256 -c -
+          tar -xzf openssl.tar.gz
+          cd openssl-3.5.10
+          ./Configure darwin64-x86_64-cc no-shared no-module no-tests --prefix="$BUILD_PREFIX/openssl"
+          make -j 4 install_sw
+          echo "OPENSSL_DIR=$BUILD_PREFIX/openssl" >> "$GITHUB_ENV"
+          echo "OPENSSL_STATIC=1" >> "$GITHUB_ENV"
+          echo "RUSTFLAGS=--remap-path-prefix=$HOME=/build --remap-path-prefix=$TMPDIR=/tmp" >> "$GITHUB_ENV"
+      - name: Test and build the native worker and supervisor
+        run: |
+          uv run --locked --managed-python --python 3.12 pytest -q -rs
+          sh scripts/build_codex_runtime.sh dist/runtime
+          uv run --locked --no-dev --group bundle --managed-python --python 3.12 python scripts/collect_runtime_notices.py dist/runtime/THIRD_PARTY_NOTICES.txt
+      - name: Verify the native ZIP over real MCP pipes
+        run: |
+          uv run --locked --no-dev --python 3.12 python scripts/package_codex.py --runtime "$TARGET=dist/runtime/telegram-local"
+          uv run --locked --no-dev --python 3.12 python scripts/smoke_codex.py dist/*-"$TARGET".zip
+      - name: Export tested Unix files for manual packaging
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            dist/runtime/
+            dist/*.zip*
+          if-no-files-found: error
+          retention-days: 3

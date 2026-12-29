@@ -6,7 +6,7 @@ import json
 import re
 import secrets
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -56,6 +56,8 @@ class Profile:
     name: str | None
     root: Path
     vault: _LeasedVault
+    # No registry is ambiguous: either a fresh install or a legacy session.
+    registered: bool | None
 
 
 class _LeasedVault:
@@ -67,7 +69,7 @@ class _LeasedVault:
         self._identifier = identifier
         self._exclusive = exclusive
         self._closed = False
-        self._vault = None
+        self._vault: Vault | None = None
 
     def _get(self) -> Vault:
         if self._closed:
@@ -116,11 +118,16 @@ class _LeasedVault:
 class Profiles:
     """Registry aliases are public locally. Secrets stay in the native keyring."""
 
-    def __init__(self, root: Path | None = None):
+    def __init__(self, root: Path | None = None, *, credential_access=nullcontext):
         self.root = ensure_private_dir(root) if root is not None else state_dir()
+        self._credential_access = credential_access
 
     def _native(self, identifier: str | None = None) -> Vault:
-        return Vault(None if identifier == _LEGACY_ID else identifier, root=self.root)
+        return Vault(
+            None if identifier == _LEGACY_ID else identifier,
+            root=self.root,
+            access=self._credential_access,
+        )
 
     @contextmanager
     def _lock(self, *, exclusive: bool = False) -> Iterator[None]:
@@ -242,7 +249,7 @@ class Profiles:
                 )
             vault = _LeasedVault(self, name, identifier, exclusive=exclusive)
             try:
-                yield Profile(name, root, vault)
+                yield Profile(name, root, vault, None if state is None else name is not None)
             finally:
                 vault.close()
 

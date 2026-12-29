@@ -179,15 +179,29 @@ def smoke(plugin: Path, state: Path) -> str:
             call = request(proc, replies, "tools/call", {"name": "telegram_status", "arguments": {}}, 3)
             status = call.get("structuredContent") or json.loads(call["content"][0]["text"])
             if (
-                call.get("isError") or status["initialized"] or status["network_checked"]
+                call.get("isError") or status["initialized"] is not None or status["network_checked"]
+                or status["credential_check"] != "not_checked"
+                or status["credential_store"] != "not_checked"
                 or status["version"] != manifest["version"] or not status["browser_setup_available"]
                 or Path(status["local_cli"]) != expected
             ):
                 raise ValueError(f"Unexpected clean-install MCP status: {status}")
+            probe = request(proc, replies, "tools/call", {
+                "name": "telegram_status", "arguments": {"verify_credentials": True}
+            }, 5)
+            verified = probe.get("structuredContent") or json.loads(probe["content"][0]["text"])
+            if (probe.get("isError") or verified["credential_check"] != "unavailable"
+                    or verified["initialized"] is not None or verified["network_checked"]):
+                raise ValueError("An unavailable store must not be reported as a missing session")
             auth_free = request(proc, replies, "tools/call",
                                 {"name": "telegram_list_chats", "arguments": {"limit": 1}}, 4)
             if "credential_store_unavailable" not in json.dumps(auth_free):
                 raise ValueError("Expected a clean failure with no credential backend")
+            local = request(proc, replies, "tools/call",
+                            {"name": "telegram_preferences", "arguments": {}}, 6)
+            preferences = local.get("structuredContent") or json.loads(local["content"][0]["text"])
+            if not preferences.get("ok"):
+                raise ValueError("Local preferences failed after a credential error")
             proc.stdin.close()
             code = proc.wait(timeout=15)
             errors = proc.stderr.read().decode()

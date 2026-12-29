@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 import re
 import sys
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from telethon.errors import FloodWaitError
 
-from .adapter import TelegramError, account_binding, clean_text
+from .adapter import TelegramAdapter, TelegramError, account_binding, clean_text
 from .learning import Learning
 from .outbox import Outbox, OutboxError
 from .paths import state_dir
@@ -56,7 +57,11 @@ class Service:
                 if credentials is None:
                     raise TelegramError("not_initialized")
                 async with asyncio.timeout(45):
-                    data = await function(credentials)
+                    # The connection and output scrubber must use the same leased snapshot.
+                    gateway = (
+                        self.gateway if self.gateway is not None else TelegramAdapter(credentials)
+                    )
+                    data = await function(credentials, gateway)
                 result = {
                     "ok": True,
                     "data": self._scrub(data, credentials),
@@ -85,26 +90,46 @@ class Service:
         except Exception:  # noqa: BLE001, S110 -- Telemetry must not leak or alter tool results.
             pass  # Telemetry must not change an operation's result or expose paths/errors.
 
-    async def status(self):
+    async def status(
+        self, *, registered: bool | None = None,
+        verify: Callable[[], Awaitable[dict]] | None = None,
+    ) -> dict:
+        """Report local registration without loading a keyring, even on legacy installs."""
         from . import __version__
 
-        try:
-            backend = self.vault.backend_name()
-            initialized = self.vault.load() is not None
-        except Exception:  # noqa: BLE001 -- Status must work with locked/unavailable keyring.
-            backend, initialized = "unavailable", False
         status = {
             "version": __version__,
-            "initialized": initialized,
-            "credential_store": backend,
+            "initialized": registered,
+            "credential_store": "not_checked",
+            "credential_check": "not_checked",
             "transport": "stdio",
             "login_via_mcp": False,
             "browser_setup_available": True,
             "send_policy": "local_terminal_approval",
             "network_checked": False,
-            "setup": "Use telegram_open_setup to open local setup. Enter credentials in that page.",
+            "setup": "Use telegram_open_setup only at the user's request.",
             "scheduler": "managed_by_codex_setup_skill",
         }
+        if registered is None and verify is None:
+            status["setup"] = "New or legacy installation. Verify credentials before setup."
+        if verify is not None:
+            verification = await verify()
+            if verification.get("ok"):
+                present = verification["present"]
+                status.update(
+                    initialized=present,
+                    credential_store=verification["backend"],
+                    credential_check="available" if present else "missing",
+                )
+            else:
+                reason = {
+                    "credential_store_timeout": "timeout",
+                    "credential_store_busy": "busy",
+                }.get(verification["error"], "unavailable")
+                status.update(
+                    initialized=None, credential_store="unavailable", credential_check=reason
+                )
+                status["setup"] = "Check OS access before retrying. Do not assume logout."
         if getattr(sys, "frozen", False):
             status["local_cli"] = sys.executable
         return status
@@ -125,18 +150,18 @@ class Service:
             return {"ok": False, "error": "local_state_unavailable"}
 
     async def list_chats(self, limit=20, offset=0):
-        async def run(_):
+        async def run(_, gateway):
             self._int(limit, 1, 100, "invalid_limit")
             self._int(offset, 0, 999, "invalid_offset")
-            return await self.gateway.list_chats(limit, offset)
+            return await gateway.list_chats(limit, offset)
 
         return await self._run("list_chats", run)
 
     async def find_chats(self, query, limit=20):
-        async def run(_):
+        async def run(_, gateway):
             self._int(limit, 1, 100, "invalid_limit")
             self._query(query)
-            return await self.gateway.find_chats(query, limit)
+            return await gateway.find_chats(query, limit)
 
         return await self._run("list_chats", run)
 
@@ -146,16 +171,16 @@ class Service:
             raise TelegramError("invalid_query")
 
     async def history(self, chat_id, limit=30, before_id=0):
-        async def run(_):
+        async def run(_, gateway):
             self._chat(chat_id)
             self._int(limit, 1, 100, "invalid_limit")
             self._int(before_id, 0, 2**31 - 1, "invalid_message_id")
-            return await self.gateway.history(chat_id, limit, before_id)
+            return await gateway.history(chat_id, limit, before_id)
 
         return await self._run("history", run)
 
     async def search(self, query, chat_id=None, limit=30, before_id=0):
-        async def run(_):
+        async def run(_, gateway):
             self._query(query)
             if chat_id is not None:
                 self._chat(chat_id)
@@ -163,41 +188,41 @@ class Service:
             self._int(before_id, 0, 2**31 - 1, "invalid_message_id")
             if chat_id is None and before_id:
                 raise TelegramError("global_search_pagination_unsupported_use_chat")
-            return await self.gateway.search(query, chat_id, limit, before_id)
+            return await gateway.search(query, chat_id, limit, before_id)
 
         return await self._run("search", run)
 
     async def unread(self, chat_limit=20, per_chat=10, offset=0):
-        async def run(_):
+        async def run(_, gateway):
             self._int(chat_limit, 1, 50, "invalid_limit")
             self._int(per_chat, 1, 30, "invalid_limit")
             self._int(offset, 0, 999, "invalid_offset")
             if chat_limit * per_chat > 200:
                 raise TelegramError("unread_budget_exceeded_max_200")
-            return await self.gateway.unread(chat_limit, per_chat, offset)
+            return await gateway.unread(chat_limit, per_chat, offset)
 
         return await self._run("unread", run)
 
     async def replies(self, chat_id, message_id, limit=30):
-        async def run(_):
+        async def run(_, gateway):
             self._chat(chat_id)
             self._int(message_id, 1, 2**31 - 1, "invalid_message_id")
             self._int(limit, 1, 100, "invalid_limit")
-            return await self.gateway.replies(chat_id, message_id, limit)
+            return await gateway.replies(chat_id, message_id, limit)
 
         return await self._run("replies", run)
 
     async def unread_chat(self, chat_id, limit=30, before_id=0):
-        async def run(_):
+        async def run(_, gateway):
             self._chat(chat_id)
             self._int(limit, 1, 100, "invalid_limit")
             self._int(before_id, 0, 2**31 - 1, "invalid_message_id")
-            return await self.gateway.unread_chat(chat_id, limit, before_id)
+            return await gateway.unread_chat(chat_id, limit, before_id)
 
         return await self._run("unread", run)
 
     async def prepare_reply(self, chat_id, text, reply_to_id=None):
-        async def run(credentials):
+        async def run(credentials, gateway):
             self._chat(chat_id)
             if not isinstance(text, str) or not 1 <= len(text.strip()) <= 4096:
                 raise TelegramError("invalid_message_length")
@@ -207,7 +232,7 @@ class Service:
                 secret and secret in text for secret in (credentials.api_hash, credentials.session)
             ):
                 raise TelegramError("secret_in_message_rejected")
-            chat = await self.gateway.chat_info(chat_id)
+            chat = await gateway.chat_info(chat_id)
             box = Outbox(self._root() / "outbox", self.vault.local_key())
             return box.prepare(
                 account_binding(credentials), chat_id, chat["title"], text, reply_to_id

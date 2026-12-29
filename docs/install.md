@@ -30,13 +30,28 @@ profile store. The `local_cli` field in
 `telegram_status` points to the native binary of the active installation. Use that
 path in your own terminal for operations such as `approve <draft_id>`.
 
+### Status and credential checks
+
+From 0.4.1, `telegram_status` and `telegram-local status` read the local registry
+without opening the OS store. With `credential_check: not_checked`, `initialized`
+indicates an active registration. It is `false` when no profile is selected and
+`null` if there is no registry. A fresh install and a legacy session can both lack one.
+
+To confirm stored credentials, use `telegram_status(verify_credentials=true)` or
+`telegram-local status --verify-credentials`. The OS may prompt for access.
+`available` means the selected record was read and validated. `missing` means
+there is no selected session. Neither check verifies network access or Telegram
+authorization. For `busy`, let the current request finish. For `timeout`,
+`credential_store_timeout` or `unavailable`, check the OS prompt and unlock the
+store before retrying. Keep the existing profile and session.
+
 ### Windows 11
 
 Run Codex locally as your regular Windows user. No WSL, Bash, Python, uv
 or separate setup script is required by the bundled MCP. The shared package
 uses a small x64 launcher. On Windows on Arm that launcher runs under x64
 emulation and starts the native ARM64 server. The standalone ARM64 ZIP
-launches that server directly. The Windows executables in 0.4.0 are unsigned.
+launches that server directly. The Windows executables in 0.4.1 are unsigned.
 
 Use the local browser wizard for setup. If the browser cannot open, run
 the following in your own PowerShell window. Replace the sample path with
@@ -70,7 +85,7 @@ Use the matching platform ZIP and its SHA-256 file from the same
 [release](https://github.com/HonkyMan/telegram-local-mcp/releases) or build.
 For Windows select `windows-x64` or `windows-arm64` according to the system
 type in Windows Settings → System → About. Compare the output of
-`Get-FileHash -Algorithm SHA256 .\telegram-local-mcp-codex-0.4.0-windows-arm64.zip`
+`Get-FileHash -Algorithm SHA256 .\telegram-local-mcp-codex-0.4.1-windows-arm64.zip`
 with the matching `.zip.sha256` file, substituting the actual file name.
 Where the workspace permits archive uploads with custom MCP, select the ZIP in
 **Plugins → Upload plugin archive**. A personal archive upload creates a
@@ -110,9 +125,9 @@ extract it, and run the included installer.
 
 ```sh
 # macOS. On Linux, use sha256sum -c with the same checksum file.
-shasum -a 256 -c telegram-local-mcp-0.4.0.zip.sha256
-unzip telegram-local-mcp-0.4.0.zip
-cd telegram-local-mcp-0.4.0
+shasum -a 256 -c telegram-local-mcp-0.4.1.zip.sha256
+unzip telegram-local-mcp-0.4.1.zip
+cd telegram-local-mcp-0.4.1
 sh scripts/install.sh
 ```
 

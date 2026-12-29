@@ -4,6 +4,18 @@ Build from the source commit to be tagged. Keep the version in `pyproject.toml`,
 `uv.lock`, the Codex manifest and `src/telegram_local_mcp/__init__.py` in sync.
 Run the tests and create the source ZIP using `scripts/package_release.py`.
 
+## Native CI builds
+
+Pull requests from `release/` branches exercise all six native builds. After
+merging, run the **Verify** workflow manually on the source revision. Check the
+run's head SHA against the revision to tag. Only manual runs export artifacts,
+and the workflow has read-only repository permissions. Each target provides a
+tested ZIP with its checksum, a runtime and its notices. Windows builds also
+provide the selector. Download all six from the same successful run, verify the
+ZIP checksums, restore executable permissions on the Unix binaries and follow
+the shared packaging instructions below. Compare the staged binaries and notices
+byte for byte with the tested ZIPs. Publication remains a separate step.
+
 ## Adding a public file
 
 New files stay local by default. Review the file, add its exact path with a

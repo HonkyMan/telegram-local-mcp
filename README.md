@@ -18,7 +18,7 @@ https://github.com/HonkyMan/glimake-marketplace.git
 выполняет запросы к Telegram. Python, uv и библиотеки отдельно устанавливать
 не нужно. Пакет сам выбирает программу для вашей системы.
 
-Версия [0.4.0](https://github.com/HonkyMan/telegram-local-mcp/releases/tag/v0.4.0)
+Версия [0.4.1](https://github.com/HonkyMan/telegram-local-mcp/releases/tag/v0.4.1)
 поддерживает Windows 11, macOS и Linux на x64 и ARM64. В Windows нужен обычный
 сеанс пользователя с доступом к диспетчеру учётных данных. WSL не требуется.
 Программы для Windows поставляются без подписи Authenticode. Если запуск
@@ -29,6 +29,17 @@ https://github.com/HonkyMan/glimake-marketplace.git
 и откройте новый чат. Для ручной проверки обновлений выполните
 `codex plugin marketplace upgrade glimake-marketplace`. Узнать версию
 работающего плагина можно через `telegram_status`.
+
+Обычный `telegram_status` читает только локальный реестр профилей. Поле
+`initialized` показывает, выбран ли зарегистрированный профиль. Значение
+`null` возможно на новой установке и у старых профилей без реестра.
+Для проверки сохранённой сессии используйте
+`telegram_status(verify_credentials=true)` или `telegram-local status --verify-credentials`.
+Система может запросить доступ к хранилищу. Эти проверки не обращаются к Telegram.
+
+Если `credential_check` вернул `timeout`, `busy` или `unavailable`, статус сессии
+неизвестен. Дождитесь окончания текущей операции, проверьте системный диалог
+и доступ к хранилищу. Повторите проверку, не удаляя профиль.
 
 Откройте новый чат Codex и напишите **«Настрой Telegram Local»**. Плагин откроет
 мастер в браузере по умолчанию на этом компьютере. Создайте приложение на

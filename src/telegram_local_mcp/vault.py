@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import json
 import re
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -71,7 +72,9 @@ def _validate(value: Credentials) -> None:
 
 
 class Vault:
-    def __init__(self, profile_id: str | None = None, *, root: Path | None = None):
+    def __init__(
+        self, profile_id: str | None = None, *, root: Path | None = None, access=nullcontext
+    ):
         if profile_id is not None and (
             not isinstance(profile_id, str) or re.fullmatch(r"[a-f0-9]{32}", profile_id) is None
         ):
@@ -80,10 +83,12 @@ class Vault:
         self._credentials = _CREDENTIALS + suffix
         self._local_key = _LOCAL_KEY + suffix
         self._root = root
+        self._access = access
         try:
-            backend = keyring.get_keyring()
-            if type(backend) not in _native_backend_types():
-                raise VaultError("credential_backend_unavailable")
+            with self._access():
+                backend = keyring.get_keyring()
+                if type(backend) not in _native_backend_types():
+                    raise VaultError("credential_backend_unavailable")
             self._windows = type(backend).__module__ == "keyring.backends.Windows"
             if self._windows:
                 # The default enterprise persistence permits profile roaming.
@@ -99,7 +104,8 @@ class Vault:
 
     def _get(self, name: str) -> str | None:
         try:
-            return self._backend.get_password(_SERVICE, name)
+            with self._access():
+                return self._backend.get_password(_SERVICE, name)
         except Exception:  # noqa: BLE001 -- Never expose platform/backend exception text.
             raise VaultError("credential_store_failed") from None
 
@@ -107,7 +113,8 @@ class Vault:
         if self._windows and len(value.encode("utf-16-le")) > 2560:
             raise VaultError("credential_record_too_large")
         try:
-            self._backend.set_password(_SERVICE, name, value)
+            with self._access():
+                self._backend.set_password(_SERVICE, name, value)
         except Exception:  # noqa: BLE001 -- Never expose platform/backend exception text.
             raise VaultError("credential_store_failed") from None
 
@@ -170,7 +177,8 @@ class Vault:
         with advisory_lock(self._lock_path()):
             for name in (self._credentials, self._local_key):
                 try:
-                    self._backend.delete_password(_SERVICE, name)
+                    with self._access():
+                        self._backend.delete_password(_SERVICE, name)
                 except PasswordDeleteError:
                     # Some backends use the same error for a missing entry and
                     # deletion failure. Verify absence before accepting it.

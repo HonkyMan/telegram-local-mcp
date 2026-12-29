@@ -7,6 +7,10 @@ from telegram_local_mcp.cli import main
 
 
 def run() -> int:
+    if sys.argv[1:] == ["--mcp-worker"]:
+        from telegram_local_mcp.worker import main as worker_main
+
+        return worker_main()
     if sys.argv[1:] != ["serve"]:
         return main()
     original_stdin, original_stdout = sys.stdin, sys.stdout

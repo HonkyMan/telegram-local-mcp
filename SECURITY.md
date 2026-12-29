@@ -12,9 +12,10 @@ flowchart LR
   A <-->|API authentication| G[Telegram]
   A --> K[OS credential store]
   C[Codex / configured model] <-->|stdio: selected messages only| M[Local MCP]
-  M -->|read secret in process| K
-  M <-->|bounded MTProto reads| G
-  M -->|encrypted draft| D[Private local state]
+  M <-->|one scoped request and sanitized result| W[Local worker process]
+  W -->|read secret in process| K
+  W <-->|bounded MTProto reads| G
+  W -->|encrypted draft| D[Private local state]
   T -->|exact draft approval| S[Local one-shot send]
   S --> G
   M -->|enum counters only| L[Local personalization]
@@ -25,6 +26,18 @@ flowchart LR
 - MCP uses local stdio. The setup tool only opens the local browser on an
   explicit user request. It returns launch status and accepts a fixed action.
   The user's own browser or terminal supplies all credentials and selections.
+- Default status reads only the profile registry. An explicit credential
+  check, a Telegram operation or a browser setup runs in a separate process.
+  The parent sends the operation and its arguments through a private pipe.
+  The worker returns progress markers and the same sanitized result used by MCP.
+  The protocol has no command to export a credential or approve a send.
+- The supervisor terminates and reaps a worker if a native credential call
+  exceeds eight seconds (60 seconds for interactive setup). Normal data
+  requests have a 55-second worker budget and a 60-second limit including
+  queueing. The worker exits on loss of its parent pipe. Interrupted setup
+  may require a retry. The existing pending-profile journal protects selection.
+  These limits apply to MCP and the explicit CLI status check. Interactive
+  terminal login, revocation and approval still run in the user's own process.
 - The setup listener binds an ephemeral port on IPv4 loopback. It requires the
   exact Host and same-origin POST plus an unguessable capability delivered in
   the initial URL fragment. It uses bounded input, no-store responses and a

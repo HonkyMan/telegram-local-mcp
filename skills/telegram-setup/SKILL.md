@@ -19,7 +19,13 @@ not isolated by this plugin. Refer to README/SECURITY for Telegram terms constra
 
 1. If the plugin isn't installed, point to the [Glimake Marketplace](https://github.com/HonkyMan/glimake-marketplace).
    The packaged plugin includes its own MCP runtime.
-2. For first setup, when the user asks to initialize and `initialized` is false,
+2. Default status reports the local registration only. If `initialized` is null,
+   the installation can be new or have a legacy session. For an explicit setup
+   or verification request, check `telegram_status` with `verify_credentials: true`
+   before suggesting login. This may trigger an OS prompt. If `credential_check`
+   is `busy`, `timeout` or `unavailable`, stop and resolve access as in step 5.
+   Never infer logout or delete a profile from a failed check.
+   For first setup, when the user asks to initialize and `initialized` is false,
    call `telegram_open_setup` with `action: "setup"`. For an explicit request to
    add a profile or choose another one, use `"add"` or `"switch"`. The tool opens
    the computer's default browser. A successful launch only confirms the window
@@ -46,7 +52,8 @@ not isolated by this plugin. Refer to README/SECURITY for Telegram terms constra
    Linux needs an unlocked SecretService and an active D-Bus session.
    When a session is already revoked externally, the user can run `forget-local`
    and confirm `FORGET LOCAL` before re-adding that profile.
-6. After the user returns, check status again. An open window or elapsed time
+6. After the user returns, check status with `verify_credentials: true`.
+   Confirm `credential_check: available` for the stored session. An open window or elapsed time
    cannot verify enrollment or selection. For switching, honor the user's
    confirmation and resolve chat IDs again before any requested Telegram read.
    If `profile_busy` appears, wait for the current operation to end.
