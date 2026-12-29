@@ -61,6 +61,8 @@ jobs:
           version: "0.13.8"
           enable-cache: false
       - name: Test Windows state, console and MCP
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/telegram-tests
         run: uv run --locked --managed-python --python 3.12 pytest -q -rs
       - name: Build native console runtime
         run: uv run --locked --no-dev --group bundle --managed-python --python 3.12 python scripts/build_codex_runtime.py dist/runtime
@@ -97,7 +99,7 @@ jobs:
             target: linux-x64
           - runner: ubuntu-22.04-arm
             target: linux-arm64
-          - runner: macos-15
+          - runner: macos-26
             target: macos-arm64
           - runner: macos-15-intel
             target: macos-x64
@@ -132,9 +134,10 @@ jobs:
           echo "OPENSSL_DIR=$BUILD_PREFIX/openssl" >> "$GITHUB_ENV"
           echo "OPENSSL_STATIC=1" >> "$GITHUB_ENV"
           echo "RUSTFLAGS=--remap-path-prefix=$HOME=/build --remap-path-prefix=$TMPDIR=/tmp" >> "$GITHUB_ENV"
-      - name: Test and build the native worker and supervisor
+      - name: Test the worker and supervisor in a separate environment
+        run: UV_PROJECT_ENVIRONMENT="$BUILD_PREFIX/tests" uv run --locked --managed-python --python 3.12 pytest -q -rs
+      - name: Build the native worker and supervisor
         run: |
-          uv run --locked --managed-python --python 3.12 pytest -q -rs
           sh scripts/build_codex_runtime.sh dist/runtime
           uv run --locked --no-dev --group bundle --managed-python --python 3.12 python scripts/collect_runtime_notices.py dist/runtime/THIRD_PARTY_NOTICES.txt
       - name: Verify the native ZIP over real MCP pipes
