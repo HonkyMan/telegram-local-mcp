@@ -33,10 +33,24 @@ _MAX_REQUEST = 128 * 1024
 _MAX_RESPONSE = 16 * 1024 * 1024
 
 
-def _command():
+def _worker_args():
     if getattr(sys, "frozen", False):
-        return [sys.executable, "--mcp-worker"]
-    return [sys.executable, "-I", "-m", "telegram_local_mcp.worker"]
+        return ["--mcp-worker"]
+    return ["-I", "-m", "telegram_local_mcp.worker"]
+
+
+def _invocation(profiles: Profiles):
+    env = {**os.environ, "TG_LOCAL_STATE_DIR": os.fspath(profiles.root)}
+    executable = sys.executable
+    if sys.platform == "win32" and not getattr(sys, "frozen", False):
+        # Match CPython's multiprocessing.popen_spawn_win32 (bpo-35797).
+        # A venv's python.exe redirects to a grandchild, so killing that
+        # launcher alone would leave the vault operation running.
+        base = getattr(sys, "_base_executable", executable)
+        if os.path.normcase(base) != os.path.normcase(executable):
+            env["__PYVENV_LAUNCHER__"] = executable
+            executable = base
+    return [executable, *_worker_args()], env
 
 
 async def run_worker(profiles: Profiles, operation: str, *args, opened=None) -> dict:
@@ -49,13 +63,13 @@ async def run_worker(profiles: Profiles, operation: str, *args, opened=None) -> 
         # The setup UI has its own inactivity timer after the window opens.
         budget = 15 if operation in ("verify", "setup") else 55
         store_limit = _SETUP_STORE_SECONDS if operation == "setup" else _STORE_SECONDS
-        env = {**os.environ, "TG_LOCAL_STATE_DIR": os.fspath(profiles.root)}
-        async with await anyio.open_process(_command(), env=env, stderr=subprocess.DEVNULL) as child:
+        command, env = _invocation(profiles)
+        async with await anyio.open_process(command, env=env, stderr=subprocess.DEVNULL) as child:
             try:
                 assert child.stdout is not None and child.stdin is not None
                 replies = BufferedByteReceiveStream(child.stdout)
                 with anyio.fail_after(budget) as overall:
-                    await child.stdin.send(request)
+                    await child.stdin.send(f"{child.pid}\n".encode("ascii") + request)
                     while True:
                         with anyio.fail_after(store_limit if in_store else None):
                             line = await replies.receive_until(b"\n", _MAX_RESPONSE)
@@ -141,6 +155,9 @@ def _exit_on_parent_close(fd):
 def main():
     logging.disable(logging.CRITICAL)
     try:
+        # Refuse to touch the vault unless the supervisor can kill us directly.
+        if sys.stdin.buffer.readline(32) != f"{os.getpid()}\n".encode("ascii"):
+            return 1
         request = sys.stdin.buffer.readline(_MAX_REQUEST + 1)
         if len(request) > _MAX_REQUEST or not request.endswith(b"\n"):
             return 1

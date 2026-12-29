@@ -127,7 +127,8 @@ jobs:
           tar -xzf openssl.tar.gz
           cd openssl-3.5.10
           ./Configure darwin64-x86_64-cc no-shared no-module no-tests --prefix="$BUILD_PREFIX/openssl"
-          make -j 4 install_sw
+          make -j 4 build_libs
+          make install_dev
           echo "OPENSSL_DIR=$BUILD_PREFIX/openssl" >> "$GITHUB_ENV"
           echo "OPENSSL_STATIC=1" >> "$GITHUB_ENV"
           echo "RUSTFLAGS=--remap-path-prefix=$HOME=/build --remap-path-prefix=$TMPDIR=/tmp" >> "$GITHUB_ENV"

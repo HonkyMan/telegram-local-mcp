@@ -104,10 +104,9 @@ async def check_reaped(marker, state, *, setup=False):
 async def test_stdio_remains_live_during_store_hang_and_recovers(tmp_path, discovery):
     state, marker = tmp_path / "state", tmp_path / "started"
     script = f"""
-import sys
 from telegram_local_mcp import server, worker
 worker._STORE_SECONDS = 1.5
-worker._command = lambda: [sys.executable, "-I", "-c", {_BACKEND!r}]
+worker._worker_args = lambda: ["-I", "-c", {_BACKEND!r}]
 server.serve()
 """
     params = StdioServerParameters(
@@ -155,7 +154,7 @@ def blocked(monkeypatch, tmp_path):
     state, marker = tmp_path / "state", tmp_path / "started"
     monkeypatch.setenv("TG_LOCAL_STATE_DIR", str(state))
     monkeypatch.setenv("TEST_MARKER", str(marker))
-    monkeypatch.setattr(worker, "_command", lambda: [sys.executable, "-I", "-c", _BACKEND])
+    monkeypatch.setattr(worker, "_worker_args", lambda: ["-I", "-c", _BACKEND])
     return state, marker
 
 
@@ -197,13 +196,24 @@ async def test_setup_store_deadline_survives_window_open_and_releases_setup_lock
     await check_reaped(marker, state, setup=True)
 
 
+async def test_unmanaged_grandchild_refuses_to_enter_the_vault(blocked):
+    _, marker = blocked
+    command, env = worker._invocation(Profiles())
+    proc = await asyncio.create_subprocess_exec(
+        *command, env=env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE
+    )
+    output, _ = await asyncio.wait_for(proc.communicate(b'0\n["verify"]\n'), timeout=10)
+    assert proc.returncode == 1 and not output and not marker.exists()
+
+
 async def test_parent_pipe_close_stops_a_blocked_worker(blocked):
     state, marker = blocked
+    command, env = worker._invocation(Profiles())
     proc = await asyncio.create_subprocess_exec(
-        *worker._command(), stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL
+        *command, env=env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL
     )
     try:
-        proc.stdin.write(b'["verify"]\n')
+        proc.stdin.write(f'{proc.pid}\n["verify"]\n'.encode("ascii"))
         await proc.stdin.drain()
         await wait_for_call(marker)
         proc.stdin.close()
@@ -222,5 +232,5 @@ async def test_worker_rejects_non_mcp_operations_and_never_relays_stderr(tmp_pat
         result = await worker.execute(Profiles(), operation)
         assert result == {"ok": False, "error": "invalid_arguments"}
     script = 'import sys; sys.stdin.readline(); sys.exit("PRIVATE_BACKEND_ERROR")'
-    monkeypatch.setattr(worker, "_command", lambda: [sys.executable, "-I", "-c", script])
+    monkeypatch.setattr(worker, "_worker_args", lambda: ["-I", "-c", script])
     assert await worker.run_worker(Profiles(), "verify") == {"ok": False, "error": "operation_failed"}
