@@ -3,7 +3,6 @@
 import asyncio
 import json
 import os
-import subprocess
 import sys
 
 import pytest
@@ -11,6 +10,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from telegram_local_mcp import worker
+from telegram_local_mcp.paths import PathError, advisory_lock
 from telegram_local_mcp.profiles import Profiles
 
 # Inject only into child interpreters owned by the test. No test hooks or secrets
@@ -60,13 +60,44 @@ async def wait_for_call(marker):
             await asyncio.sleep(0.01)
 
 
-def check_reaped(marker, state):
+async def check_reaped(marker, state, *, setup=False):
+    pid = int(marker.read_text())
     if os.name == "posix":
         with pytest.raises(ProcessLookupError):
-            os.kill(int(marker.read_text()), 0)
-    # Windows releases the file lock when the worker process exits too.
+            os.kill(pid, 0)
+    else:
+        import pywintypes
+        import win32api
+        import win32con
+        import win32event
+
+        try:
+            handle = win32api.OpenProcess(win32con.SYNCHRONIZE, False, pid)
+        except pywintypes.error as exc:
+            assert exc.winerror == 87  # ERROR_INVALID_PARAMETER, no such PID
+        else:
+            try:
+                assert win32event.WaitForSingleObject(handle, 0) == win32event.WAIT_OBJECT_0
+            finally:
+                handle.Close()
+
+        # Windows can finish releasing byte-range locks after the process has
+        # exited. Only retry that specific condition, never a live worker.
+        async with asyncio.timeout(2):
+            for name in (["setup.lock"] if setup else []) + ["profiles.lock"]:
+                while True:
+                    try:
+                        with advisory_lock(state / name, blocking=False):
+                            break
+                    except PathError as exc:
+                        if exc.code != "state_lock_busy":
+                            raise
+                        await asyncio.sleep(0.01)
     with Profiles(state).lease(exclusive=True):
         pass
+    if setup:
+        with advisory_lock(state / "setup.lock", blocking=False):
+            pass
 
 
 @pytest.mark.parametrize("discovery", [False, True])
@@ -112,7 +143,7 @@ server.serve()
             status = await pending
         assert status["credential_check"] == "timeout"
         assert status["initialized"] is None and not status["network_checked"]
-        check_reaped(marker, state)
+        await check_reaped(marker, state)
         recovered = await call("status", verify_credentials=True)
         assert recovered["initialized"] is False
         assert recovered["credential_check"] == "missing"
@@ -135,7 +166,7 @@ async def test_cancel_stalled_read_reaps_worker_and_releases_selection(blocked):
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(task, 5)
-    check_reaped(marker, state)
+    await check_reaped(marker, state)
     result = await worker.run_worker(Profiles(), "list_chats", 1, 0)
     assert result == {"ok": False, "error": "not_initialized"}
 
@@ -146,7 +177,7 @@ async def test_store_timeout_returns_fixed_error_and_allows_retry(blocked, monke
     monkeypatch.setattr(worker, "_STORE_SECONDS", 0.3)
     result = await worker.run_worker(Profiles(), "prepare_reply", "1", "test draft", None)
     assert result == {"ok": False, "error": "credential_store_timeout"}
-    check_reaped(marker, state)
+    await check_reaped(marker, state)
     assert not (state / "outbox").exists()
     assert (await worker.run_worker(Profiles(), "verify"))["present"] is True
 
@@ -154,8 +185,6 @@ async def test_store_timeout_returns_fixed_error_and_allows_retry(blocked, monke
 async def test_setup_store_deadline_survives_window_open_and_releases_setup_lock(
     blocked, monkeypatch
 ):
-    from telegram_local_mcp.paths import advisory_lock
-
     state, marker = blocked
     monkeypatch.setenv("TEST_SETUP", "1")
     monkeypatch.setattr(worker, "_SETUP_STORE_SECONDS", 0.5)
@@ -165,24 +194,25 @@ async def test_setup_store_deadline_survives_window_open_and_releases_setup_lock
     )
     assert opened.is_set()
     assert result == {"ok": False, "error": "credential_store_timeout"}
-    check_reaped(marker, state)
-    with advisory_lock(state / "setup.lock", blocking=False):
-        pass
+    await check_reaped(marker, state, setup=True)
 
 
-def test_parent_pipe_close_stops_a_blocked_worker(blocked):
+async def test_parent_pipe_close_stops_a_blocked_worker(blocked):
     state, marker = blocked
-    with subprocess.Popen(worker._command(), stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
-        try:
-            proc.stdin.write(b'["verify"]\n')
-            proc.stdin.flush()
-            asyncio.run(wait_for_call(marker))
-            proc.stdin.close()
-            assert proc.wait(timeout=5) != 0
-            check_reaped(marker, state)
-        finally:
-            if proc.poll() is None:
-                proc.kill()
+    proc = await asyncio.create_subprocess_exec(
+        *worker._command(), stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL
+    )
+    try:
+        proc.stdin.write(b'["verify"]\n')
+        await proc.stdin.drain()
+        await wait_for_call(marker)
+        proc.stdin.close()
+        assert await asyncio.wait_for(proc.wait(), timeout=5) != 0
+        await check_reaped(marker, state)
+    finally:
+        if proc.returncode is None:
+            proc.kill()
+            await proc.wait()
 
 
 async def test_worker_rejects_non_mcp_operations_and_never_relays_stderr(tmp_path, monkeypatch):
