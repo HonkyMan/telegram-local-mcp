@@ -8,6 +8,7 @@ import json
 import logging
 import sys
 import unicodedata
+from functools import partial
 
 from .adapter import TelegramAdapter, account_binding
 from .auth import AuthError, logout, require_local_tty
@@ -61,7 +62,7 @@ async def approve(draft_id):
             raise OutboxError("draft_changed_create_new_draft")
         try:
             async with asyncio.timeout(45):
-                message_id = await TelegramAdapter(active.vault).send_approved(claimed)
+                message_id = await TelegramAdapter(credentials).send_approved(claimed)
         except (Exception, asyncio.CancelledError, KeyboardInterrupt):  # noqa: BLE001 -- Never echo request errors.
             # The request may have reached Telegram. Never restore the draft or retry.
             raise OutboxError("send_outcome_unknown_check_telegram_before_new_draft") from None
@@ -96,6 +97,11 @@ def main(argv=None):
         ("clear-outbox", "Delete all pending encrypted drafts"),
     ]:
         command = sub.add_parser(name, help=help_text)
+        if name == "status":
+            command.add_argument(
+                "--verify-credentials", action="store_true",
+                help="Check the native credential store with a timeout. May prompt for access.",
+            )
         if name in ("profile-add", "profile-switch"):
             command.add_argument("name", nargs="?", help="Local profile name")
             command.add_argument("--browser", action="store_true", help="Open the local browser")
@@ -121,9 +127,14 @@ def main(argv=None):
             serve()
         elif args.command == "status":
             from .service import Service
+            from .worker import run_worker
 
-            with Profiles().lease() as active:
-                status = asyncio.run(Service(active.vault, None, active.root).status())
+            profiles = Profiles()
+
+            with profiles.lease() as active:
+                service = Service(None, None, active.root)
+                verify = partial(run_worker, profiles, "verify") if args.verify_credentials else None
+                status = asyncio.run(service.status(registered=active.registered, verify=verify))
                 status["active_profile"] = active.name if status["initialized"] else None
             # A Windows pipe may use an ANSI code page that cannot encode local_cli.
             print(json.dumps(status, ensure_ascii=not sys.stdout.isatty()))

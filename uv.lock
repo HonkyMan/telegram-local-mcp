@@ -1234,9 +1234,10 @@ wheels = [
 
 [[package]]
 name = "telegram-local-mcp"
-version = "0.4.0"
+version = "0.4.1"
 source = { editable = "." }
 dependencies = [
+    { name = "anyio" },
     { name = "cryptography" },
     { name = "keyring" },
     { name = "mcp" },
@@ -1262,6 +1263,7 @@ selector = [
 
 [package.metadata]
 requires-dist = [
+    { name = "anyio", specifier = "==4.16.0" },
     { name = "cryptography", specifier = "==51.0.1" },
     { name = "keyring", specifier = "==25.7.0" },
     { name = "mcp", specifier = "==1.30.0" },

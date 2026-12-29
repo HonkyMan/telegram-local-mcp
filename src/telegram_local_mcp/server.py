@@ -1,36 +1,49 @@
 """Stdio MCP tools scoped to the user's locally selected profile."""
 
 import asyncio
+from functools import partial
 from typing import Literal
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
-from .adapter import TelegramAdapter
 from .paths import PathError
 from .profile_flow import BrowserLauncher
 from .profiles import ProfileError, Profiles
 from .service import Service
+from .worker import run_worker
 
 
-async def _profile_call(profiles, operation, *args):
-    with profiles.lease() as active:
-        instance = Service(active.vault, TelegramAdapter(active.vault), active.root)
-        return await getattr(instance, operation)(*args)
-
-
-def build_server(service=None, *, profiles=None):
-    call_lock = asyncio.Lock()
+def build_server(*, profiles=None, worker=run_worker):
+    session_lock = asyncio.Lock()
     launcher = None
 
+    async def verify(registry):
+        if session_lock.locked():
+            return {"ok": False, "error": "credential_store_busy"}
+        async with session_lock:
+            return await worker(registry, "verify")
+
     async def call(operation, *args):
-        if service is not None:
-            return await getattr(service, operation)(*args)
-        async with call_lock:
-            try:
-                return await _profile_call(profiles or Profiles(), operation, *args)
-            except (ProfileError, PathError) as exc:
-                return {"ok": False, "error": exc.code}
+        try:
+            # Pin the selection before startup and until the worker has been reaped.
+            registry = profiles or Profiles()
+            with registry.lease() as active:
+                if operation == "status":
+                    return await Service(None, None, active.root).status(
+                        registered=active.registered,
+                        verify=partial(verify, registry) if args[0] else None,
+                    )
+                if operation in ("preferences", "feedback"):
+                    local = Service(None, None, active.root)
+                    return await getattr(local, operation)(*args)
+                async with asyncio.timeout(60):
+                    async with session_lock:
+                        return await worker(registry, operation, *args)
+        except TimeoutError:
+            return {"ok": False, "error": "operation_timeout"}
+        except (ProfileError, PathError) as exc:
+            return {"ok": False, "error": exc.code}
 
     app = FastMCP(
         "Telegram Local",
@@ -47,9 +60,11 @@ def build_server(service=None, *, profiles=None):
     local_write = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
-    async def telegram_status() -> dict:
-        """Local status for the selected profile. Does not connect to Telegram."""
-        return await call("status")
+    async def telegram_status(verify_credentials: bool = False) -> dict:
+        """Local registration only. Null initialized means unknown (new or legacy).
+        Set verify_credentials=true to check the OS store, which may prompt.
+        No Telegram connection. A failed check is not a request to log in again."""
+        return await call("status", verify_credentials)
 
     @app.tool(annotations=local_write)
     async def telegram_open_setup(action: Literal["setup", "add", "switch"] = "setup") -> dict:
@@ -57,7 +72,7 @@ def build_server(service=None, *, profiles=None):
         nonlocal launcher
         try:
             if launcher is None:
-                launcher = BrowserLauncher(profiles or Profiles())
+                launcher = BrowserLauncher(partial(worker, profiles or Profiles()))
             return await launcher(action)
         except (ProfileError, PathError) as exc:
             return {"ok": False, "error": exc.code}

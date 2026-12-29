@@ -4,13 +4,14 @@ build-backend = "hatchling.build"
 
 [project]
 name = "telegram-local-mcp"
-version = "0.4.0"
+version = "0.4.1"
 description = "Local-only Telegram Core API connector for Codex with OS-protected credentials"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
 license = "MIT"
 license-files = ["LICENSE"]
 dependencies = [
+  "anyio==4.16.0",
   "telethon==1.45.0",
   "mcp==1.30.0",
   "keyring==25.7.0",
@@ -89,6 +90,7 @@ include = [
   "/src/telegram_local_mcp/setup_view/setup.css",
   "/src/telegram_local_mcp/setup_view/setup.js",
   "/src/telegram_local_mcp/vault.py",
+  "/src/telegram_local_mcp/worker.py",
   "/tests/conftest.py",
   "/tests/test_adapter.py",
   "/tests/test_auth.py",
@@ -106,6 +108,7 @@ include = [
   "/tests/test_unread.py",
   "/tests/test_vault.py",
   "/tests/test_windows.py",
+  "/tests/test_worker.py",
   "/uv.lock",
 ]
 

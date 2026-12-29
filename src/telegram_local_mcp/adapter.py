@@ -11,7 +11,7 @@ from telethon.sessions import StringSession
 
 from . import __version__
 from .auth import _quiet_telethon
-from .vault import Vault
+from .vault import Credentials
 
 
 class TelegramError(Exception):
@@ -73,14 +73,14 @@ def account_binding(credentials) -> str:
 
 
 class TelegramAdapter:
-    def __init__(self, vault: Vault):
-        self.vault = vault
-        self._secrets = ()
+    def __init__(self, credentials: Credentials):
+        self._credentials = credentials
+        self._secrets: tuple[str, ...] = ()
         self._logger = _quiet_telethon()
 
     @asynccontextmanager
     async def connection(self, expected_binding=None):
-        credentials = self.vault.load()
+        credentials = self._credentials
         if credentials is None:
             raise TelegramError("not_initialized")
         if expected_binding is not None and account_binding(credentials) != expected_binding:

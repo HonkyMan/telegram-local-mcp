@@ -175,8 +175,8 @@ async def browser_setup(
 class BrowserLauncher:
     """Keep setup running locally after the MCP launcher returns a fixed status."""
 
-    def __init__(self, profiles: Profiles):
-        self.profiles = profiles
+    def __init__(self, worker):
+        self._worker = worker
         self._task: asyncio.Task | None = None
 
     async def __call__(self, action: str) -> dict:
@@ -191,14 +191,15 @@ class BrowserLauncher:
         async def run():
             error = "setup_failed"
             try:
-                await browser_setup(self.profiles, action, opened=opened)
-            except (AuthError, ProfileError, VaultError, PathError, BrowserSetupError) as exc:
-                error = exc.code
-            except Exception:  # noqa: BLE001 -- Never put browser or auth details in MCP.
-                error = "setup_failed"
+                result = await self._worker("setup", action, opened=opened)
+                error = result.get("error", "setup_failed")
             finally:
                 if not ready.done():
                     ready.set_result({"ok": False, "error": error})
 
         self._task = asyncio.create_task(run())
-        return await ready
+        try:
+            return await ready
+        except asyncio.CancelledError:
+            self._task.cancel()
+            raise

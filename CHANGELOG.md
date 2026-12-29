@@ -1,3 +1,17 @@
+# 0.4.1 — 2026-12-29
+
+- Keep MCP responsive when the OS credential store blocks. Local status and
+  preferences stay available during a credential check or a Telegram read.
+- Default status now reports registration only. Without a registry, `initialized`
+  is `null` because older installations can still have a session. Use
+  `telegram_status(verify_credentials=true)` or `status --verify-credentials`
+  to confirm stored credentials. A timeout does not imply logout.
+- Run credential-bearing MCP operations in disposable processes. Terminate
+  blocked workers on deadline or cancellation and release the profile lease.
+  Use the same credential snapshot for Telegram access and output redaction.
+- Keep the existing profile store, plugin identity and local send approval.
+  Windows builds remain unsigned.
+
 # 0.4.0 — 2026-12-23
 
 - Added Windows 11 x64 and ARM64 to the same Glimake plugin as macOS and Linux.
