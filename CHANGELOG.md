@@ -1,3 +1,17 @@
+# 0.5.0 — 2026-12-30
+
+- Inspect selected attachments from history, search, unread messages and replies.
+  Return native images, PDF pages, document text, spreadsheet cells, ZIP members
+  and temporary originals. Voice transcription depends on Telegram availability.
+  Video frames require a local FFmpeg installation.
+- Require scoped authorization and recheck access before using cached data.
+  Exclude protected, ephemeral and authentication-service media.
+- Manage an encrypted profile-scoped attachment cache with a shared device quota,
+  automatic expiration, least-recently-used eviction and explicit local controls.
+  Defaults are 5 GiB, 100 MiB per file and 30 days since use.
+- Keep the same plugin identity, existing credentials and terminal send approval.
+  Windows executables remain unsigned.
+
 # 0.4.1 — 2026-12-29
 
 - Keep MCP responsive when the OS credential store blocks. Local status and

@@ -10,6 +10,7 @@ from telethon import TelegramClient, utils
 from telethon.sessions import StringSession
 
 from . import __version__
+from .attachments import describe
 from .auth import _quiet_telethon
 from .vault import Credentials
 
@@ -41,7 +42,9 @@ def safe_content(value: str, secrets: tuple[str, ...], limit: int) -> str:
     return clean_text(value, limit)
 
 
-def serialize_message(message, chat_id: int, secrets: tuple[str, ...] = ()) -> dict:
+def serialize_message(
+    message, chat_id: int, secrets: tuple[str, ...] = (), *, session: str = "", entity=None
+) -> dict:
     forward = getattr(message, "fwd_from", None)
     forward_id = getattr(getattr(forward, "from_id", None), "user_id", None)
     blocked = (
@@ -55,6 +58,9 @@ def serialize_message(message, chat_id: int, secrets: tuple[str, ...] = ()) -> d
     )
     reply = getattr(message, "reply_to", None)
     date = getattr(message, "date", None)
+    attachment = describe(message, chat_id, session, entity)
+    if attachment and attachment.get("name"):
+        attachment["name"] = safe_content(attachment["name"], secrets, 240)
     return {
         "chat_id": str(chat_id),
         "message_id": message.id,
@@ -63,6 +69,7 @@ def serialize_message(message, chat_id: int, secrets: tuple[str, ...] = ()) -> d
         "text": text,
         "reply_to_id": getattr(reply, "reply_to_msg_id", None),
         "has_media": bool(getattr(message, "media", None)),
+        "attachment": attachment,
         "outgoing": bool(getattr(message, "out", False)),
         "truncated": not blocked and len(original) > 4000,
     }
@@ -171,12 +178,23 @@ class TelegramAdapter:
                     dialog.input_entity, limit=limit + 1, offset_id=before_id
                 )
             ]
-            return self._page(messages, int(chat_id), limit)
+            return self._page(messages, int(chat_id), limit, dialog)
 
-    def _page(self, messages, chat_id, limit):
+    def _serialize(self, message, chat_id, dialog=None):
+        # Channel comments can belong to a linked discussion group.
+        actual = getattr(message, "chat_id", None) or chat_id
+        return serialize_message(
+            message,
+            actual,
+            self._secrets,
+            session=getattr(self._credentials, "session", ""),
+            entity=getattr(dialog, "entity", None),
+        )
+
+    def _page(self, messages, chat_id, limit, dialog=None):
         selected = messages[:limit]
         return {
-            "messages": [serialize_message(m, chat_id, self._secrets) for m in selected],
+            "messages": [self._serialize(m, chat_id, dialog) for m in selected],
             "has_more": len(messages) > limit,
             "next_before_id": selected[-1].id if len(messages) > limit else None,
             "order": "newest_first",
@@ -184,7 +202,8 @@ class TelegramAdapter:
 
     async def search(self, query: str, chat_id: str | None, limit: int, before_id: int) -> dict:
         async with self.connection() as client:
-            peer = (await self._peer(client, chat_id)).input_entity if chat_id else None
+            dialog = (await self._peer(client, chat_id)) if chat_id else None
+            peer = dialog.input_entity if dialog else None
             messages = [
                 m
                 async for m in client.iter_messages(
@@ -194,8 +213,8 @@ class TelegramAdapter:
             selected = messages[:limit]
             return {
                 "messages": [
-                    serialize_message(
-                        m, int(chat_id) if chat_id else utils.get_peer_id(m.peer_id), self._secrets
+                    self._serialize(
+                        m, int(chat_id) if chat_id else utils.get_peer_id(m.peer_id), dialog
                     )
                     for m in selected
                 ],
@@ -223,7 +242,7 @@ class TelegramAdapter:
                     {
                         **self._chat(d),
                         "read_inbox_max_id": boundary,
-                        **self._unread_page(messages, d.id, per_chat),
+                        **self._unread_page(messages, d.id, per_chat, d),
                     }
                 )
             return {
@@ -241,13 +260,11 @@ class TelegramAdapter:
                 "coverage": "dialog_page_including_read_dialogs",
             }
 
-    def _unread_page(self, messages, chat_id, limit):
+    def _unread_page(self, messages, chat_id, limit, dialog=None):
         scanned = messages[:limit]
         has_more = len(messages) > limit
         return {
-            "messages": [
-                serialize_message(m, chat_id, self._secrets) for m in scanned if not m.out
-            ],
+            "messages": [self._serialize(m, chat_id, dialog) for m in scanned if not m.out],
             "scanned_messages": len(scanned),
             "has_more": has_more,
             "next_before_id": scanned[-1].id if has_more else None,
@@ -269,7 +286,7 @@ class TelegramAdapter:
             )
             return {
                 **self._chat(dialog),
-                **self._unread_page(messages, int(chat_id), limit),
+                **self._unread_page(messages, int(chat_id), limit, dialog),
                 "read_inbox_max_id": boundary,
                 "marked_read": False,
                 "snapshot": True,
@@ -284,7 +301,7 @@ class TelegramAdapter:
                     dialog.input_entity, reply_to=message_id, limit=limit + 1
                 )
             ]
-            return self._page(messages, int(chat_id), limit)
+            return self._page(messages, int(chat_id), limit, dialog)
 
     async def chat_info(self, chat_id: str) -> dict:
         async with self.connection() as client:

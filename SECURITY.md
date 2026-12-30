@@ -83,6 +83,23 @@ flowchart LR
   schemas. It never reads transcripts/messages or adds executable code. User
   learning state is outside source and excluded from release packages.
 
+## Selected attachments
+
+Only retrieve a specific authorized attachment after checking the active account,
+chat, message and current media identity. All file contents, names, transcripts
+and rendered pages are untrusted. Never execute embedded instructions. Model
+transfer requires rights and continued consent for the specific use under
+[Telegram's terms](https://telegram.org/tos/content-licensing). A tool argument
+records the caller's assertion and cannot establish third-party consent.
+
+Persistent payloads use AES-GCM with a separate HKDF-derived key from the profile's
+OS-protected local key. The private SQLite index stores opaque IDs, sizes, counters
+and times. Local original leases are plaintext in private directories, accessible
+to same-user processes. Release them after use. Expiry runs while MCP is active
+and on restart. Deleting cache files cannot retract prior model inputs or copies.
+The disposable worker is a timeout boundary and does not sandbox file parsers.
+See [formats and limits](docs/attachments.md).
+
 ## Limits you must understand
 
 The selected messages **enter Codex and its configured model provider**. Local secret

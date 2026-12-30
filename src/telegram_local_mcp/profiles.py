@@ -320,10 +320,15 @@ class Profiles:
             return active == name
 
     def _delete_active(self, name: str, vault: Vault) -> None:
+        from .cache import CacheManager
+
         state = self._read() or _Registry(_LEGACY_NAME, {_LEGACY_NAME: _LEGACY_ID})
         application = self._application(state)
         if application is not None:
             self._native().save_application(*application)
+        identifier = state.profiles[name]
+        profile = self.root if identifier == _LEGACY_ID else self.root / "profiles" / identifier
+        CacheManager(self.root, profile).forget()
         vault.delete()
         del state.profiles[name]
         state.active = None

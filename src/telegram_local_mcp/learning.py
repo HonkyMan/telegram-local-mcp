@@ -18,6 +18,7 @@ OPERATIONS = frozenset(
         "status",
         "list_chats",
         "history",
+        "get_attachment",
         "search",
         "unread",
         "replies",

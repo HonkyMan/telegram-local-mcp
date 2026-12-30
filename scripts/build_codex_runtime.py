@@ -32,6 +32,8 @@ def main():
             "--name", "telegram-local", "--distpath", output, "--specpath", work,
             "--workpath", Path(work) / "build",
             "--collect-submodules", "keyring.backends", "--copy-metadata", "keyring",
+            "--collect-binaries", "pypdfium2_raw", "--collect-data", "pypdfium2_raw",
+            "--collect-data", "pypdfium2",
         ]
         # Do not let PyInstaller recursively collect local data from an editable install.
         for path in release_files(PROJECT_ROOT):

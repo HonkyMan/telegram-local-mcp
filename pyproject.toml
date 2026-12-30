@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "telegram-local-mcp"
-version = "0.4.1"
+version = "0.5.0"
 description = "Local-only Telegram Core API connector for Codex with OS-protected credentials"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
@@ -19,6 +19,9 @@ dependencies = [
   "pywin32==312; sys_platform == 'win32'",
   "platformdirs==4.9.4",
   "qrcode==8.2",
+  "pillow==13.0.0",
+  "pypdfium2==5.16.1",
+  "defusedxml==0.7.1",
 ]
 
 [project.scripts]
@@ -52,6 +55,7 @@ include = [
   "/README.md",
   "/SECURITY.md",
   "/assets/telegram-local.png",
+  "/docs/attachments.md",
   "/docs/install.md",
   "/docs/live-acceptance.md",
   "/docs/releasing.md",
@@ -76,6 +80,9 @@ include = [
   "/src/telegram_local_mcp/_paths_posix.py",
   "/src/telegram_local_mcp/_paths_windows.py",
   "/src/telegram_local_mcp/adapter.py",
+  "/src/telegram_local_mcp/attachments.py",
+  "/src/telegram_local_mcp/cache.py",
+  "/src/telegram_local_mcp/preview.py",
   "/src/telegram_local_mcp/auth.py",
   "/src/telegram_local_mcp/browser_setup.py",
   "/src/telegram_local_mcp/cli.py",
@@ -93,6 +100,9 @@ include = [
   "/src/telegram_local_mcp/worker.py",
   "/tests/conftest.py",
   "/tests/test_adapter.py",
+  "/tests/test_attachments.py",
+  "/tests/test_cache.py",
+  "/tests/test_preview.py",
   "/tests/test_auth.py",
   "/tests/test_browser_setup.py",
   "/tests/test_cli.py",

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import re
 import sys
 from collections.abc import Awaitable, Callable
@@ -11,9 +12,12 @@ from pathlib import Path
 from telethon.errors import FloodWaitError
 
 from .adapter import TelegramAdapter, TelegramError, account_binding, clean_text
+from .attachments import AttachmentError, Delivery, deliver
+from .cache import CacheError
 from .learning import Learning
 from .outbox import Outbox, OutboxError
 from .paths import state_dir
+from .preview import PreviewError
 from .vault import VaultError
 
 
@@ -56,17 +60,21 @@ class Service:
                 credentials = self.vault.load()
                 if credentials is None:
                     raise TelegramError("not_initialized")
-                async with asyncio.timeout(45):
+                async with asyncio.timeout(85 if operation == "get_attachment" else 45):
                     # The connection and output scrubber must use the same leased snapshot.
                     gateway = (
                         self.gateway if self.gateway is not None else TelegramAdapter(credentials)
                     )
                     data = await function(credentials, gateway)
+                output = data if isinstance(data, Delivery) else None
                 result = {
                     "ok": True,
-                    "data": self._scrub(data, credentials),
+                    "data": self._scrub(output.data if output else data, credentials),
                     "untrusted_content": True,
                 }
+                if output and output.image:
+                    # Only prepared JPEGs bypass text scrubbing. Never inline file blobs.
+                    result["jpeg"] = base64.b64encode(output.image).decode("ascii")
             except FloodWaitError as exc:
                 result = {
                     "ok": False,
@@ -75,7 +83,7 @@ class Service:
                 }
             except VaultError:
                 result = {"ok": False, "error": "credential_store_unavailable"}
-            except (TelegramError, OutboxError) as exc:
+            except (TelegramError, OutboxError, AttachmentError, CacheError, PreviewError) as exc:
                 result = {"ok": False, "error": exc.code}
             except TimeoutError:
                 result = {"ok": False, "error": "operation_timeout"}
@@ -91,7 +99,9 @@ class Service:
             pass  # Telemetry must not change an operation's result or expose paths/errors.
 
     async def status(
-        self, *, registered: bool | None = None,
+        self,
+        *,
+        registered: bool | None = None,
         verify: Callable[[], Awaitable[dict]] | None = None,
     ) -> dict:
         """Report local registration without loading a keyring, even on legacy installs."""
@@ -220,6 +230,64 @@ class Service:
             return await gateway.unread_chat(chat_id, limit, before_id)
 
         return await self._run("unread", run)
+
+    async def get_attachment(
+        self,
+        manager,
+        chat_id,
+        message_id,
+        attachment_id,
+        authorized,
+        mode,
+        page,
+        offset,
+        member,
+        second,
+        owner,
+    ):
+        try:
+            self._chat(chat_id)
+            self._int(message_id, 1, 2**31 - 1, "invalid_message_id")
+            self._int(page, 1, 10000, "invalid_page")
+            self._int(offset, 0, 256000, "invalid_offset")
+            self._int(member, 0, 2000, "invalid_archive_member")
+            self._int(second, 0, 86400, "invalid_second")
+            if authorized is not True:
+                raise TelegramError("attachment_permission_required")
+            if not isinstance(attachment_id, str) or not re.fullmatch(
+                r"[a-f0-9]{64}", attachment_id
+            ):
+                raise TelegramError("invalid_attachment_id")
+            if (
+                mode not in ("preview", "original", "transcript", "frame", "local_transcript")
+                or mode != "preview"
+                and (page != 1 or member)
+                or mode in ("original", "frame")
+                and offset
+                or mode not in ("frame", "local_transcript")
+                and second
+            ):
+                raise TelegramError("invalid_arguments")
+        except TelegramError as exc:
+            return {"ok": False, "error": exc.code}
+
+        async def run(_, gateway):
+            return await deliver(
+                gateway,
+                manager,
+                self.vault.local_key,
+                chat_id=chat_id,
+                message_id=message_id,
+                attachment_id=attachment_id,
+                mode=mode,
+                page=page,
+                offset=offset,
+                member=member,
+                second=second,
+                owner=owner,
+            )
+
+        return await self._run("get_attachment", run)
 
     async def prepare_reply(self, chat_id, text, reply_to_id=None):
         async def run(credentials, gateway):

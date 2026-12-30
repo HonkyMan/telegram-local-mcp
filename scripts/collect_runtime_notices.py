@@ -50,7 +50,7 @@ def main() -> None:
         if distribution.name == "telegram-local-mcp":
             continue
         for path in sorted(distribution.files or ()):
-            if NOTICE_NAME.match(path.name):
+            if NOTICE_NAME.match(path.name) or "licenses" in path.parts:
                 content = path.locate().read_text(encoding="utf-8", errors="replace").strip()
                 notices.append(f"{distribution.name} {distribution.version} / {path}\n\n{content}")
     args.output.write_text("\n\n".join(notices) + "\n", encoding="utf-8")
