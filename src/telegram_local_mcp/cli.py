@@ -83,6 +83,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="command", required=True, parser_class=Parser)
     for name, help_text in [
         ("serve", "Start MCP over stdio; no network listener"),
+        ("check-attachments", "Verify local attachment processing on generated data, offline"),
         ("status", "Show local setup status without secrets"),
         ("setup", "Open local browser setup for the first profile"),
         ("profiles", "List profile names and the current selection"),
@@ -125,6 +126,10 @@ def main(argv=None):
             from .server import serve
 
             serve()
+        elif args.command=="check-attachments":
+            from .preview import check_runtime
+
+            print(json.dumps(check_runtime()))
         elif args.command == "status":
             from .service import Service
             from .worker import run_worker

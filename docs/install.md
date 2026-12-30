@@ -51,7 +51,7 @@ Run Codex locally as your regular Windows user. No WSL, Bash, Python, uv
 or separate setup script is required by the bundled MCP. The shared package
 uses a small x64 launcher. On Windows on Arm that launcher runs under x64
 emulation and starts the native ARM64 server. The standalone ARM64 ZIP
-launches that server directly. The Windows executables in 0.4.1 are unsigned.
+launches that server directly. The Windows executables in 0.5.0 are unsigned.
 
 Use the local browser wizard for setup. If the browser cannot open, run
 the following in your own PowerShell window. Replace the sample path with
@@ -85,7 +85,7 @@ Use the matching platform ZIP and its SHA-256 file from the same
 [release](https://github.com/HonkyMan/telegram-local-mcp/releases) or build.
 For Windows select `windows-x64` or `windows-arm64` according to the system
 type in Windows Settings → System → About. Compare the output of
-`Get-FileHash -Algorithm SHA256 .\telegram-local-mcp-codex-0.4.1-windows-arm64.zip`
+`Get-FileHash -Algorithm SHA256 .\telegram-local-mcp-codex-0.5.0-windows-arm64.zip`
 with the matching `.zip.sha256` file, substituting the actual file name.
 Where the workspace permits archive uploads with custom MCP, select the ZIP in
 **Plugins → Upload plugin archive**. A personal archive upload creates a
@@ -98,6 +98,15 @@ the same workspace and install the uploaded plugin. Run it in a local Codex
 session. A managed workspace may require both
 **Upload plugins** and **Upload plugins with custom MCP servers** permissions.
 [Plugin ZIP upload in ChatGPT](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt)
+
+## Attachment support
+
+From 0.5.0, use `telegram_cache_status` to check local storage without contacting
+Telegram or the credential store. The bundled `check-attachments` command runs
+an offline diagnostic using synthetic data. See [attachment modes, storage and
+consent](attachments.md). Clearing a profile's cache before removing the plugin
+also removes previously downloaded attachments. Release original files first.
+Existing logins remain in the OS credential store.
 
 ## Source installer fallback
 
@@ -125,9 +134,9 @@ extract it, and run the included installer.
 
 ```sh
 # macOS. On Linux, use sha256sum -c with the same checksum file.
-shasum -a 256 -c telegram-local-mcp-0.4.1.zip.sha256
-unzip telegram-local-mcp-0.4.1.zip
-cd telegram-local-mcp-0.4.1
+shasum -a 256 -c telegram-local-mcp-0.5.0.zip.sha256
+unzip telegram-local-mcp-0.5.0.zip
+cd telegram-local-mcp-0.5.0
 sh scripts/install.sh
 ```
 
@@ -227,7 +236,7 @@ run the installer on each computer.
 
 ## Update or uninstall
 
-For Glimake, refresh the marketplace and reinstall the same plugin ID.
+For Glimake, let Codex check the existing Git subscription at startup and open a new chat. A manual refresh uses `codex plugin marketplace upgrade glimake-marketplace`.
 To uninstall only this plugin, run
 `codex plugin remove telegram-local-mcp@glimake-marketplace`. Use the
 account commands separately to revoke sessions before uninstalling.

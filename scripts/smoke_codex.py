@@ -154,6 +154,11 @@ def smoke(plugin: Path, state: Path) -> str:
     mcp = json.loads((plugin / "mcp.json").read_text(encoding="utf-8"))["mcpServers"]["telegram-local"]
     args, expected = launch_command(plugin, mcp, native_target())
     env = isolated_env(state)
+    diagnostic = subprocess.run(
+        [expected, "check-attachments"], cwd=plugin, env=env, capture_output=True, timeout=45, check=True
+    )
+    if diagnostic.stderr or not json.loads(diagnostic.stdout).get("encrypted_cache"):
+        raise ValueError("Native attachment diagnostic failed")
     if sys.platform == "win32":
         # A redirected Windows console may default to a legacy code page.
         cli = subprocess.run([expected, "status"], cwd=plugin, env=env, capture_output=True,
@@ -172,7 +177,11 @@ def smoke(plugin: Path, state: Path) -> str:
             }, 1)
             request(proc, replies, "notifications/initialized", {})
             tools = {tool["name"] for tool in request(proc, replies, "tools/list", {}, 2)["tools"]}
-            if not {"telegram_status", "telegram_open_setup", "telegram_prepare_reply"} <= tools:
+            if not {
+                "telegram_status", "telegram_open_setup", "telegram_prepare_reply",
+                "telegram_get_attachment", "telegram_release_attachment", "telegram_cache_status",
+                "telegram_cache_clear", "telegram_cache_configure",
+            } <= tools:
                 raise ValueError(f"Missing expected MCP tools: {sorted(tools)}")
             if {"approve", "send_message", "login", "execute"} & tools:
                 raise ValueError("Unexpected privileged MCP tool")
@@ -202,6 +211,10 @@ def smoke(plugin: Path, state: Path) -> str:
             preferences = local.get("structuredContent") or json.loads(local["content"][0]["text"])
             if not preferences.get("ok"):
                 raise ValueError("Local preferences failed after a credential error")
+            cache = request(proc, replies, "tools/call", {"name": "telegram_cache_status", "arguments": {}}, 7)
+            stats = cache.get("structuredContent") or json.loads(cache["content"][0]["text"])
+            if not stats.get("ok") or stats["data"]["bytes"] or stats["data"]["policy"]["retention_days"] != 30:
+                raise ValueError("Native attachment cache did not start with expected defaults")
             proc.stdin.close()
             code = proc.wait(timeout=15)
             errors = proc.stderr.read().decode()
