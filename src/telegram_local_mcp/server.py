@@ -10,7 +10,7 @@ from typing import Literal
 
 import anyio
 from mcp.server.fastmcp import FastMCP
-from mcp.types import CallToolResult, ImageContent, TextContent, ToolAnnotations
+from mcp.types import CallToolResult, ContentBlock, ImageContent, TextContent, ToolAnnotations
 
 from .paths import PathError
 from .profile_flow import BrowserLauncher
@@ -31,7 +31,7 @@ def build_server(*, profiles=None, worker=run_worker):
 
     async def upkeep():
         nonlocal maintenance
-        next_full = 0
+        next_full = 0.0
         while True:
             wake.clear()
             full = time.monotonic() >= next_full
@@ -40,7 +40,7 @@ def build_server(*, profiles=None, worker=run_worker):
             except (ProfileError, PathError):
                 report = {"ok": False, "error": "local_state_unavailable"}
             maintenance = "ok" if report["ok"] else report["error"]
-            if full:
+            if full or not report["ok"]:
                 next_full = time.monotonic() + (_SWEEP_INTERVAL if report["ok"] else 60)
             delay = next_full - time.monotonic()
             if report.get("next_expiry"):
@@ -211,7 +211,9 @@ def build_server(*, profiles=None, worker=run_worker):
             if mode == "original" and authorized:
                 wake.set()
         jpeg = result.pop("jpeg", None)
-        content = [TextContent(type="text", text=json.dumps(result, ensure_ascii=False))]
+        content: list[ContentBlock] = [
+            TextContent(type="text", text=json.dumps(result, ensure_ascii=False))
+        ]
         if jpeg and result.get("ok"):
             content.append(ImageContent(type="image", data=jpeg, mimeType="image/jpeg"))
         return CallToolResult(content=content, isError=not result["ok"])
@@ -254,9 +256,12 @@ def build_server(*, profiles=None, worker=run_worker):
         """Only on explicit user request. Device-wide for all local profiles. Limits in MiB,
         total 1-102400, file 1-100, days 1-365 from use. Disabling clears persistent files.
         Lower limits may evict immediately. Confirm with confirmed=true. Omitted values unchanged."""
-        return await call(
+        result = await call(
             "cache_configure", enabled, max_size_mb, max_file_mb, retention_days, confirmed
         )
+        if result.get("ok"):
+            wake.set()
+        return result
 
     @app.tool(annotations=local_write)
     async def telegram_prepare_reply(

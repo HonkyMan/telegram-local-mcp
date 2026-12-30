@@ -89,6 +89,48 @@ def test_reservations_lru_partial_failure_and_limit(store):
     assert store.status()["bytes"] == 2 * (400000 + 28)
 
 
+def test_refused_reservation_preserves_other_files_when_lease_fills_budget(store):
+    key = Fernet.generate_key()
+    store.configure(max_size_mb=1)
+    save(store, 1, b"still useful", key)
+    with store.item("501", 2) as item:
+        item.bind("revision", None)
+        item.reserve(600000, export=True)
+        item.write("copy", bytes(600000), area="temporary", owner="session")
+    before = store.status()["device_bytes"]
+    with pytest.raises(CacheError, match="cache_busy_or_full"):
+        save(store, 3, bytes(600000), key)
+    assert store.status()["device_bytes"] == before
+    assert read(store, 1, key) == b"still useful"
+
+
+def test_optional_preview_too_large_for_remaining_budget_preserves_other_files(store):
+    key = Fernet.generate_key()
+    store.configure(max_size_mb=1)
+    save(store, 1, b"still useful", key)
+    with store.item("501", 3) as item:
+        item.bind("revision", key)
+        item.reserve(600000)
+        assert item.write("original", bytes(600000))
+        assert not item.write("v", bytes(600000), area="previews")
+    assert read(store, 1, key) == b"still useful"
+    assert read(store, 3, key) == bytes(600000)
+
+
+def test_busy_expired_lease_and_disabled_cache_are_retried_promptly(store):
+    key = Fernet.generate_key()
+    with store.item("501", 2) as item:
+        item.bind("revision", key)
+        item.write("original", b"private")
+        assert store.configure(enabled=False)["cleanup_pending"]
+        assert store.clock() < store.sweep() <= store.clock() + 60
+        item.write("copy", b"temporary", area="temporary", owner="session")
+        store.now[0] += LEASE_SECONDS
+        assert store.clock() < store.sweep() <= store.clock() + 60
+    assert store.sweep() is None
+    assert store.status()["device_bytes"] == 0
+
+
 def test_temporary_export_is_private_expires_even_when_cache_disabled(store):
     from pathlib import Path
 

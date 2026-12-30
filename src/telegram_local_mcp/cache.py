@@ -186,7 +186,9 @@ class CacheManager:
         now = self.clock()
         cutoff = now - policy.retention_days * DAY
         total, count = db.execute("SELECT coalesce(sum(size),0),count(*) FROM objects").fetchone()
-        # The requesting origin is pinned. Other in-flight downloads hold a stripe.
+        # Plan under the index guard. A worker acquiring a stripe later must
+        # still enter this guard before it can read or change the chosen files.
+        candidates = []
         rows = db.execute(
             """
             SELECT * FROM objects
@@ -195,7 +197,7 @@ class CacheManager:
         """,
             (now, cutoff),
         )
-        for row in rows.fetchall():
+        for row in rows:
             if row["origin"] == own:
                 continue
             if row["area"] == "temporary" and row["deadline"] > now:
@@ -208,13 +210,18 @@ class CacheManager:
                 and total + extra <= policy.limit
                 and count + bool(extra) <= _MAX_ROWS
             ):
-                continue
+                break  # Expired objects and pending reservations were ordered first.
             with self._idle(row["origin"]) as idle:
                 if idle:
-                    self._remove(db, row)
+                    candidates.append(row)
                     total -= row["size"]
                     count -= 1
-        return total + extra <= policy.limit and count + bool(extra) <= _MAX_ROWS
+        fits = total + extra <= policy.limit and count + bool(extra) <= _MAX_ROWS
+        # Never purge unrelated files for a reservation or preview that cannot fit.
+        if fits or not extra:
+            for row in candidates:
+                self._remove(db, row)
+        return fits
 
     def _reconcile(self, db):
         """Clean interrupted writes, missing/wrong-size files and stale reservations."""
@@ -262,11 +269,23 @@ class CacheManager:
                     "SELECT * FROM objects WHERE area='temporary' AND owner=?", (owner,)
                 ).fetchall():
                     self._remove(db, row)
-            self._evict(db, self.policy())
-            return db.execute(
-                "SELECT min(deadline) FROM objects WHERE area='temporary' AND deadline>?",
-                (self.clock(),),
+            policy = self.policy()
+            fits = self._evict(db, policy)
+            now = self.clock()
+            deadline = db.execute(
+                "SELECT min(deadline) FROM objects WHERE area='temporary'"
             ).fetchone()[0]
+            # A busy worker may have pinned expired files or blocked a new
+            # policy. Retry soon, without polling past-due leases in a tight loop.
+            if deadline is not None and deadline <= now:
+                return now + 30
+            if not fits or db.execute(
+                """SELECT 1 FROM objects WHERE area!='temporary'
+                   AND (NOT ? OR used<=? OR variant='pending') LIMIT 1""",
+                (policy.enabled, now - policy.retention_days * DAY),
+            ).fetchone():
+                return min(deadline or now + 30, now + 30)
+            return deadline
 
     def _chat(self, chat_id):
         return _digest(self.account, "chat", chat_id)
@@ -288,7 +307,7 @@ class CacheManager:
     def status(self, chat_id=None, largest=5):
         with self._index() as db:
             policy = self.policy()
-            params = (self.account,)
+            params: tuple[str, ...] = (self.account,)
             where = "account=?"
             if chat_id is not None:
                 where += " AND chat=?"
