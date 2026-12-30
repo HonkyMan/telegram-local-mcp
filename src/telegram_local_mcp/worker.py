@@ -39,6 +39,7 @@ _READS_AND_DRAFTS = frozenset(
     }
 )
 _STORE_SECONDS = 8
+_WORKER_SECONDS = 55  # Includes process startup, the vault, I/O and native preview rendering.
 _SETUP_STORE_SECONDS = 60  # A person may need to approve access during enrollment.
 _MAX_REQUEST = 128 * 1024
 _MAX_RESPONSE = 16 * 1024 * 1024
@@ -72,9 +73,7 @@ async def run_worker(profiles: Profiles, operation: str, *args, opened=None) -> 
     in_store = False
     try:
         # The setup UI has its own inactivity timer after the window opens.
-        budget = (
-            15 if operation in ("verify", "setup") else 100 if operation == "get_attachment" else 55
-        )
+        budget = 15 if operation in ("verify", "setup") else _WORKER_SECONDS
         store_limit = _SETUP_STORE_SECONDS if operation == "setup" else _STORE_SECONDS
         command, env = _invocation(profiles)
         async with await anyio.open_process(command, env=env, stderr=subprocess.DEVNULL) as child:

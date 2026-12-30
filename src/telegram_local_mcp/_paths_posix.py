@@ -172,11 +172,12 @@ def advisory_lock(path: Path, *, shared: bool = False, blocking: bool = True) ->
             fcntl.flock(fd, mode if blocking else mode | fcntl.LOCK_NB)
         except BlockingIOError:
             raise PathError("state_lock_busy") from None
-        yield
-    except PathError:
-        raise
     except OSError:
         raise PathError("state_lock_failed") from None
+    else:
+        # A TimeoutError or other OSError from the protected operation
+        # belongs to its caller, not to the lock acquisition.
+        yield
     finally:
         if fd is not None:
             os.close(fd)

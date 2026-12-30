@@ -19,6 +19,7 @@ from .service import Service
 from .worker import run_worker
 
 _SWEEP_INTERVAL = 3600
+_TOOL_SECONDS = 57  # Include queueing and leave room for teardown before Codex's 60s default.
 
 
 def build_server(*, profiles=None, worker=run_worker):
@@ -42,11 +43,17 @@ def build_server(*, profiles=None, worker=run_worker):
             maintenance = "ok" if report["ok"] else report["error"]
             if full or not report["ok"]:
                 next_full = time.monotonic() + (_SWEEP_INTERVAL if report["ok"] else 60)
-            delay = next_full - time.monotonic()
+            until_full = next_full - time.monotonic()
+            delay = until_full
             if report.get("next_expiry"):
                 delay = min(delay, report["next_expiry"] - time.time())
-            with suppress(TimeoutError):
+            try:
                 await asyncio.wait_for(wake.wait(), timeout=max(0.1, delay))
+            except TimeoutError:
+                # Windows timers can fire one tick early. Honor the scheduled
+                # full sweep even when the clock is just short of its deadline.
+                if delay == until_full:
+                    next_full = 0.0
 
     @asynccontextmanager
     async def lifespan(_):
@@ -88,7 +95,7 @@ def build_server(*, profiles=None, worker=run_worker):
                     "release_attachment",
                 ):
                     return await worker(registry, operation, *args)
-                async with asyncio.timeout(110 if operation == "get_attachment" else 60):
+                async with asyncio.timeout(_TOOL_SECONDS):
                     async with session_lock:
                         return await worker(registry, operation, *args)
         except TimeoutError:
@@ -193,6 +200,7 @@ def build_server(*, profiles=None, worker=run_worker):
         nonlocal has_exports
         if mode == "original" and authorized:
             has_exports = True
+        result = None
         try:
             result = await call(
                 "get_attachment",
@@ -208,7 +216,12 @@ def build_server(*, profiles=None, worker=run_worker):
                 owner,
             )
         finally:
-            if mode == "original" and authorized:
+            # A canceled or killed worker may leave a reservation behind.
+            if authorized and (
+                mode == "original"
+                or result is None
+                or result.get("error") in ("operation_timeout", "operation_failed")
+            ):
                 wake.set()
         jpeg = result.pop("jpeg", None)
         content: list[ContentBlock] = [

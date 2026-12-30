@@ -60,7 +60,7 @@ class Service:
                 credentials = self.vault.load()
                 if credentials is None:
                     raise TelegramError("not_initialized")
-                async with asyncio.timeout(85 if operation == "get_attachment" else 45):
+                async with asyncio.timeout(45):
                     # The connection and output scrubber must use the same leased snapshot.
                     gateway = (
                         self.gateway if self.gateway is not None else TelegramAdapter(credentials)

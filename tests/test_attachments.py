@@ -309,12 +309,51 @@ async def test_limits_spoofed_size_disabled_text_and_redaction(profiles, stream)
     assert (await tool(app, "cache_status"))["data"]["bytes"] == 0
 
 
-async def test_periodic_sweep_independent_of_status(tmp_path, monkeypatch):
+async def test_stalled_download_releases_queue_before_client_timeout(profiles, monkeypatch):
+    from telegram_local_mcp import server, worker
+
+    assert worker._WORKER_SECONDS < server._TOOL_SECONDS < 60
+    monkeypatch.setattr(server, "_TOOL_SECONDS", 0.3)
+    started, ended = asyncio.Event(), asyncio.Event()
+
+    async def work(_, operation, *args):
+        if operation != "get_attachment":
+            return {"ok": True}
+        try:
+            started.set()
+            await asyncio.Event().wait()
+        finally:
+            ended.set()
+
+    app = build_server(profiles=profiles, worker=work)
+    async with asyncio.timeout(3):
+        pending = asyncio.create_task(
+            tool(
+                app,
+                "get_attachment",
+                chat_id="321",
+                message_id=7,
+                attachment_id="a" * 64,
+                authorized=True,
+            )
+        )
+        await started.wait()
+        assert (await tool(app, "status"))["credential_check"] == "not_checked"
+        assert (await pending)["error"] == "operation_timeout"
+        assert ended.is_set()
+        assert (await tool(app, "history", chat_id="321"))["ok"]
+
+
+@pytest.mark.parametrize("early_timer", [False, True])
+async def test_periodic_sweep_independent_of_status(tmp_path, monkeypatch, early_timer):
     from telegram_local_mcp import server
     from telegram_local_mcp.profiles import Profiles
 
     profiles = Profiles(tmp_path / "state")
     monkeypatch.setattr(server, "_SWEEP_INTERVAL", 0.15)
+    if early_timer:
+        # Simulate wait_for expiring before the next monotonic clock tick.
+        monkeypatch.setattr(server, "time", SimpleNamespace(monotonic=lambda: 10.0))
     started, release, second = asyncio.Event(), asyncio.Event(), asyncio.Event()
     calls = []
 
